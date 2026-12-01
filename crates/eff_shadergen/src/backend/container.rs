@@ -255,6 +255,51 @@ pub fn layout(
     (code, control)
 }
 
+/// The control section of a stage with nothing of its own to start from: the words every one of
+/// the game's 22,158 graphics stages shares. Across them a control block differs only in the
+/// words [`layout`] sets and in the 24 bytes at 0x7d0, which hold a hash of the stage; those are
+/// filled from the stage's code by [`seal_control`].
+pub fn default_control(kind: Kind) -> Vec<u8> {
+    let mut c = vec![0u8; 0x850];
+    let mut put = |at: usize, v: u32| c[at..at + 4].copy_from_slice(&v.to_le_bytes());
+    put(0x000, 0x9876_1234);
+    put(0x004, 1);
+    put(0x008, 0xf);
+    put(0x00c, 0x120);
+    put(0x010, 0xb);
+    put(0x014, 0x848);
+    put(0x020, 0x850);
+    put(0x6f0, 0x850);
+    put(0x708, 0x30);
+    put(0x714, u32::from(kind == Kind::Pixel));
+    put(0x734, u32::from(kind == Kind::Pixel));
+    put(0x788, 1);
+    put(0x790, 0x0022_0014);
+    put(0x794, 8);
+    put(0x7c8, 0x850);
+    put(0x7e8, 0x850);
+    put(0x7f4, 0xc);
+    c
+}
+
+/// Fill a control block's 24-byte stage hash (0x7d0..0x7e8) from `code`, for a stage built
+/// without a template. The game's own are the compiler's hashes; nothing at runtime reads them,
+/// so any value that differs between programs does.
+pub fn seal_control(control: &mut [u8], code: &[u8]) {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    let mut words = [0u8; 24];
+    for (n, chunk) in words.chunks_exact_mut(8).enumerate() {
+        for &b in code.iter().chain(&(n as u64).to_le_bytes()) {
+            h ^= u64::from(b);
+            h = h.wrapping_mul(0x100_0000_01b3);
+        }
+        chunk.copy_from_slice(&h.to_le_bytes());
+    }
+    if control.len() >= 0x7e8 {
+        control[0x7d0..0x7e8].copy_from_slice(&words);
+    }
+}
+
 /// The NVN prefix written ahead of a graphics stage's code in an archive.
 pub fn nvn_prefix() -> [u8; 0x30] {
     let mut p = [0u8; 0x30];

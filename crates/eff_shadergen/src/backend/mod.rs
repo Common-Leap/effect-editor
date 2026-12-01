@@ -24,7 +24,7 @@
 
 /// The ISA probe's scheduling checker.
 pub mod check;
-mod container;
+pub mod container;
 /// Instruction and control-word encoders.
 pub mod encode;
 /// Random IR programs and inputs for tests.

@@ -813,7 +813,9 @@ mod tests {
 
     /// The extracted game dump: `VISIONARY_EFF_ROOT` holds `effect/`.
     fn dump_root() -> Option<PathBuf> {
-        let root = std::env::var_os("EFF_CORPUS_ROOT").or_else(|| std::env::var_os("VISIONARY_EFF_ROOT")).map(PathBuf::from);
+        let root = std::env::var_os("EFF_CORPUS_ROOT")
+            .or_else(|| std::env::var_os("VISIONARY_EFF_ROOT"))
+            .map(PathBuf::from);
         if root.is_none() {
             eprintln!("skipped: set EFF_CORPUS_ROOT to the folder holding the effect/ tree");
         }
@@ -918,10 +920,9 @@ mod tests {
             color_scale: Some(2.0),
             ..Default::default()
         };
-        fields.attrs.insert(
-            "emission.rate".into(),
-            eff_attrs::AttrValue::Float(6.0),
-        );
+        fields
+            .attrs
+            .insert("emission.rate".into(), eff_attrs::AttrValue::Float(6.0));
         out.push((
             "fields",
             EffMod {
@@ -1810,5 +1811,4 @@ mod tests {
             problems(&raw)
         );
     }
-
 }

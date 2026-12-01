@@ -134,7 +134,9 @@ fn a_glb_is_read_where_its_nodes_put_it() {
 }
 
 fn pool(file: &str) -> Option<(Vec<u8>, ModelPool)> {
-    let Some(root) = std::env::var_os("EFF_CORPUS_ROOT").or_else(|| std::env::var_os("VISIONARY_EFF_ROOT")) else {
+    let Some(root) =
+        std::env::var_os("EFF_CORPUS_ROOT").or_else(|| std::env::var_os("VISIONARY_EFF_ROOT"))
+    else {
         eprintln!("skipped: set VISIONARY_EFF_ROOT to the extracted effect/ tree");
         return None;
     };

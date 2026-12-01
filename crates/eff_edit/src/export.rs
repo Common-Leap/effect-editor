@@ -31,8 +31,8 @@ use crate::edits::{AuthoredEdit, EffMod, EmitterFieldEdits, TextureImport, Trans
 /// Cross-file transplants are stripped on the way out, as the carrier's are: one Pickel effect
 /// exported into `ef_mario.eff` measures 5.67 MB rather than 7.35 MB, because the merged shader
 /// library is cut from 492 variations to the 134 the file addresses.
-// The app finds each donor on its own (`…_resolving`); this single-root form is the tests'.
-#[cfg(test)]
+/// Donors are found under `donor_root` by their game path; [`rebuild_eff_bytes_resolving`] finds
+/// each on its own.
 pub fn rebuild_eff_bytes(
     src_bytes: &[u8],
     eff: &EffMod,
@@ -124,9 +124,8 @@ pub struct CarrierAuthored {
 /// mesh-backed sources (see `preserve_raw_primitives`). The caller is expected to show these —
 /// silently shipping a carrier that is missing an edit, or whose geometry is known-wrong, is
 /// what made several of these faults take multiple test runs to pin down.
-// The app resolves each donor on its own (`…_resolving`); this single-root form remains for the
-// tests that pin its behaviour.
-#[cfg(test)]
+/// Donors are found under `donor_root` by their game path; the `_resolving` form finds each
+/// on its own.
 #[allow(clippy::too_many_arguments)] // The public pipeline boundary keeps each input explicit.
 pub fn rebuild_runtime_carrier_eff_bytes_with_edits(
     carrier_bytes: &[u8],
@@ -453,8 +452,7 @@ pub fn rebuild_runtime_carrier_eff_bytes_resolving(
     // Removals last: the swaps that moved emitters off these textures have now been applied.
     apply_texture_removals(&mut carrier, removed_textures, warnings)?;
 
-    let bytes =
-        crate::rebuild::keep_pool_slack(save_keeping_source(carrier_bytes, &mut carrier)?);
+    let bytes = crate::rebuild::keep_pool_slack(save_keeping_source(carrier_bytes, &mut carrier)?);
     refuse_invalid(bytes, "live carrier")
 }
 
@@ -748,15 +746,13 @@ fn apply_texture_imports(
         } else {
             eff_textures::Form::Editable
         };
-        let (rebuilt, report) = eff_textures::replace_with_png(
-            pool, &names, index, &png, form,
-        )
-        .with_context(|| {
-            format!(
-                "importing {} over '{}'",
-                import.png_path, import.texture_name
-            )
-        })?;
+        let (rebuilt, report) = eff_textures::replace_with_png(pool, &names, index, &png, form)
+            .with_context(|| {
+                format!(
+                    "importing {} over '{}'",
+                    import.png_path, import.texture_name
+                )
+            })?;
         if let Some(original) = &report.format_substituted_from {
             // The user asked for THIS image on THIS texture and got it, but not in the format
             // the game shipped — worth saying, since a normal map re-encoded as colour will
@@ -888,7 +884,13 @@ fn live_emitter_sets(file: &effect_library::NamcoEffectFile) -> std::collections
 /// The sets themselves are kept and merely emptied, exactly as
 /// [`silence_carrier_native_effects`] keeps the carrier's own: every id in the file still
 /// resolves, and an empty set is a valid handle that emits nothing.
+///
+/// A file with no entry table at all (a bare `.ptcl`, see [`crate::container`]) has no notion of
+/// reachable: its program spawns sets directly, so every set is kept.
 fn clear_unreachable_emitter_sets(file: &mut effect_library::NamcoEffectFile) {
+    if file.entries.is_empty() {
+        return;
+    }
     let live = live_emitter_sets(file);
     let Some(ptcl) = file.ptcl_file.as_mut() else {
         return;
@@ -947,10 +949,7 @@ pub enum Asset<'a> {
 /// "and therefore clone these effects", so the pool the import lands on actually contains it.
 /// All six sampler slots are checked, not just `sampler0` — a texture used only as a distortion
 /// or mask input is still a texture the user can replace.
-pub fn entries_using(
-    file: &effect_library::NamcoEffectFile,
-    asset: Asset,
-) -> Vec<(String, usize)> {
+pub fn entries_using(file: &effect_library::NamcoEffectFile, asset: Asset) -> Vec<(String, usize)> {
     let Some(ptcl) = file.ptcl_file.as_ref() else {
         return Vec::new();
     };
@@ -1501,6 +1500,9 @@ fn rebuild_eff_bytes_filtered(
             )?;
         }
     }
+    // Effects made in the editor: new, empty sets (and their entries) that the rosters below
+    // fill with parts.
+    apply_created(&mut namco, &eff.created)?;
     // Emitter lists next: they decide which emitters EXIST, so they go before the authored
     // edits that address the survivors by name and index (the other order would edit emitters
     // the roster is about to drop and miss the copies it is about to add). And before the pools
@@ -1579,7 +1581,10 @@ fn rebuild_eff_bytes_filtered(
         }
         let rebuilt = crate::rebuild::rebuild(ptcl, &before, &mut warnings)?;
         crate::keys::widen(ptcl, &rekeyed, &mut warnings)?;
-        if rebuilt {
+        // Parts with no shader of their own (made in the editor, or told to build one from
+        // their settings) get one now, from their final settings.
+        let fresh = crate::rebuild::fresh_parts(ptcl, &mut warnings)?;
+        if rebuilt || fresh {
             compact_shader_containers(&mut namco)?;
         }
     }
@@ -2321,7 +2326,7 @@ fn append_unique_resource_ids<const N: usize>(out: &mut Vec<u64>, ids: [Option<u
 }
 
 /// Read-only recursive emitter visit (children after parent).
-fn visit_emitters_ref<F: FnMut(&effect_library::structs::Emitter)>(
+pub(crate) fn visit_emitters_ref<F: FnMut(&effect_library::structs::Emitter)>(
     emitters: &[effect_library::structs::Emitter],
     f: &mut F,
 ) {
@@ -2854,6 +2859,68 @@ fn foreign_part(
     Some(part)
 }
 
+/// Add the effects made in the editor: a new, empty emitter set each, and where the file has an
+/// entry table, an entry that plays it. Their parts come from their rosters, applied next.
+fn apply_created(
+    namco: &mut effect_library::NamcoEffectFile,
+    created: &[crate::edits::NewEffect],
+) -> Result<()> {
+    if created.is_empty() {
+        return Ok(());
+    }
+    // An entry made here takes the kind most of the file's entries have, so it registers the way
+    // the file's own do (a fighter's 0x01xx, an assist's or a stage's 0x00xx).
+    let kind = {
+        let mut counts = std::collections::BTreeMap::<u16, usize>::new();
+        for entry in &namco.entries {
+            *counts.entry(entry.kind).or_default() += 1;
+        }
+        counts
+            .into_iter()
+            .max_by_key(|(kind, count)| (*count, std::cmp::Reverse(*kind)))
+            .map(|(kind, _)| kind)
+            .unwrap_or(0)
+    };
+    let ptcl = namco
+        .ptcl_file
+        .as_mut()
+        .ok_or_else(|| anyhow!("the file has no particle data"))?;
+    let version = ptcl.vfx_version;
+    for new in created {
+        let sets = &mut ptcl.emitter_list.emitter_sets;
+        if new.set_name.trim().is_empty() {
+            anyhow::bail!("a new effect needs a name");
+        }
+        if sets.iter().any(|s| s.name == new.set_name) {
+            anyhow::bail!("the file already has an effect called '{}'", new.set_name);
+        }
+        sets.push(crate::create::effect_set(version, &new.set_name));
+        let handle = sets.len() as u32;
+        if new.entry_name.is_empty() {
+            continue;
+        }
+        if namco
+            .entry_names
+            .iter()
+            .any(|n| n.eq_ignore_ascii_case(&new.entry_name))
+        {
+            anyhow::bail!("the file already has an effect called '{}'", new.entry_name);
+        }
+        namco
+            .entries
+            .push(effect_library::namco_file::EffectHeader {
+                kind,
+                unknown: 0,
+                emitter_set_id: handle,
+                external_model_idx: 0,
+                variant_start_idx: 0,
+                variant_count: 0,
+            });
+        namco.entry_names.push(new.entry_name.clone());
+    }
+    Ok(())
+}
+
 /// Rebuild one emitter set's emitter list from a roster: which emitters play, in what order,
 /// nested how.
 ///
@@ -2873,6 +2940,7 @@ fn apply_roster(
     roster: &crate::edits::EmitterRoster,
     foreign: &[Option<effect_library::structs::Emitter>],
 ) -> Result<()> {
+    let version = ptcl.vfx_version;
     let sets = &mut ptcl.emitter_list.emitter_sets;
     let set_named = |s: &effect_library::structs::EmitterSet| {
         !roster.set_name.is_empty() && s.name == roster.set_name
@@ -2910,6 +2978,16 @@ fn apply_roster(
     let mut built: Vec<effect_library::structs::Emitter> = Vec::new();
     let mut depths: Vec<u8> = Vec::new();
     for (slot_idx, slot) in roster.slots.iter().enumerate() {
+        if let Some(preset) = slot.new_part {
+            let name = if slot.name.is_empty() {
+                format!("part{slot_idx}")
+            } else {
+                slot.name.clone()
+            };
+            built.push(crate::create::part(version, &name, preset));
+            depths.push(slot.depth);
+            continue;
+        }
         if slot.is_foreign() {
             // One that was not found is dropped here; its caller reported it: [`MissingPart`].
             if let Some(mut emitter) = foreign.get(slot_idx).cloned().flatten() {
@@ -3098,7 +3176,7 @@ fn apply_entry_edit(
 /// and `effect_library` exposes them as separate fields — `display_name` prefers the v40 one.
 /// Both are written when both exist, so the name is the same whichever the writer picks. The cap
 /// is one byte short of each slot so the string keeps its terminator.
-fn set_emitter_name(data: &mut effect_library::EmitterData, name: &str) {
+pub(crate) fn set_emitter_name(data: &mut effect_library::EmitterData, name: &str) {
     fn clip(name: &str, max: usize) -> String {
         name.char_indices()
             .take_while(|(i, c)| i + c.len_utf8() <= max)
@@ -3444,7 +3522,9 @@ pub(crate) mod tests {
     use crate::edits::{AuthoredEdit, EmitterFieldEdits};
 
     fn effect_root() -> Option<std::path::PathBuf> {
-        let root = std::env::var_os("EFF_CORPUS_ROOT").or_else(|| std::env::var_os("VISIONARY_EFF_ROOT")).map(std::path::PathBuf::from);
+        let root = std::env::var_os("EFF_CORPUS_ROOT")
+            .or_else(|| std::env::var_os("VISIONARY_EFF_ROOT"))
+            .map(std::path::PathBuf::from);
         if root.is_none() {
             eprintln!("skipped: set EFF_CORPUS_ROOT to the extracted effect/ tree");
         }
@@ -3956,8 +4036,7 @@ pub(crate) mod tests {
         // An import has to keep the texture's dimensions, so build the stand-in at whatever size
         // the chosen texture actually is rather than a fixed 64×64.
         let (index, name) = name;
-        let shape =
-            eff_textures::describe(&original_pool, index, &name).expect("describe");
+        let shape = eff_textures::describe(&original_pool, index, &name).expect("describe");
 
         let scratch = tempfile::tempdir().expect("scratch dir");
         let png_path = scratch.path().join("import.png");
@@ -4635,7 +4714,9 @@ pub(crate) mod tests {
     /// failed as "donor unreadable", so an authored edit never produced a carrier at all.
     #[test]
     fn a_donor_outside_the_carrier_root_still_builds() {
-        let Some(root) = std::env::var_os("EFF_CORPUS_ROOT").or_else(|| std::env::var_os("VISIONARY_EFF_ROOT")).map(std::path::PathBuf::from)
+        let Some(root) = std::env::var_os("EFF_CORPUS_ROOT")
+            .or_else(|| std::env::var_os("VISIONARY_EFF_ROOT"))
+            .map(std::path::PathBuf::from)
         else {
             eprintln!("skipped: set EFF_CORPUS_ROOT to the extracted effect/ tree");
             return;
@@ -7451,54 +7532,6 @@ pub(crate) mod tests {
         None
     }
 
-    /// The program the part `name` of set `set_name` draws with, as its own file's container
-    /// holds it, and the models it names that the file has.
-    pub(crate) fn part_program(
-        file: &effect_library::NamcoEffectFile,
-        set_name: &str,
-        name: &str,
-    ) -> (String, Vec<u64>) {
-        let ptcl = file.ptcl_file.as_ref().unwrap();
-        let set = ptcl
-            .emitter_list
-            .emitter_sets
-            .iter()
-            .find(|s| s.name.eq_ignore_ascii_case(set_name))
-            .unwrap_or_else(|| panic!("{set_name}"));
-        let mut found = None;
-        super::visit_emitters_ref(&set.emitters, &mut |em| {
-            if em.data.display_name() == name && found.is_none() {
-                found = Some(em.data.clone());
-            }
-        });
-        let data = found.unwrap_or_else(|| panic!("{name} in {set_name}"));
-        let bnsh = effect_library::bnsh::BnshFile::read(
-            ptcl.shader_info
-                .as_ref()
-                .unwrap()
-                .binary_data
-                .as_ref()
-                .unwrap(),
-        )
-        .expect("bnsh parses");
-        let index = data.shader_references.shader_index as usize;
-        let models = ptcl
-            .primitive_info
-            .as_ref()
-            .map(|p| p.descriptors.iter().map(|d| d.id).collect::<Vec<_>>())
-            .unwrap_or_default();
-        (
-            format!("{:?}", bnsh.variations[index].binary_program),
-            [
-                data.particle_data.primitive_id,
-                data.shape_info.primitive_index,
-            ]
-            .into_iter()
-            .filter(|id| models.contains(id))
-            .collect(),
-        )
-    }
-
     const SHARED: &str = "effect/system/common/ef_common.eff";
 
     /// A shared-file slot, as the editor saves a starter.
@@ -7612,12 +7645,12 @@ pub(crate) mod tests {
             (&file, set_name.as_str(), own[3].as_str(), own[3].as_str()),
         ] {
             assert_eq!(
-                part_program(&out, &set_name, to),
-                part_program(from, from_set, part),
+                crate::test_support::part_program(&out, &set_name, to),
+                crate::test_support::part_program(from, from_set, part),
                 "{to}"
             );
         }
-        let (_, models) = part_program(&out, &set_name, "tube");
+        let (_, models) = crate::test_support::part_program(&out, &set_name, "tube");
         assert!(!models.is_empty(), "the tube is drawn on a model");
         // A texture the file had is not brought in twice.
         let copies = |name: &str| {
@@ -7858,8 +7891,8 @@ pub(crate) mod tests {
             (&file, "P_MarioFireballShoot", "fire1", "fire1"),
         ] {
             assert_eq!(
-                part_program(&carrier, &clone_name, to),
-                part_program(from, from_set, part),
+                crate::test_support::part_program(&carrier, &clone_name, to),
+                crate::test_support::part_program(from, from_set, part),
                 "{to}"
             );
         }

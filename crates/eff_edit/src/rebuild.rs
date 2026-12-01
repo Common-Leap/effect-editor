@@ -199,6 +199,130 @@ fn rebuild_part(
     Ok(true)
 }
 
+/// Give every drawn part that has no shader of its own (a shader index below zero) one built
+/// from its settings, and say whether any was. A new part starts so (`crate::create`), and an
+/// editor asks for a part's shader to be built anew by setting its index to -1.
+///
+/// The program comes from `eff_shadergen::rebuild::fresh`. A part it cannot build for is named in
+/// `warnings` and keeps no shader. Programs are shared between parts whose settings agree, as
+/// the game's own files share them.
+pub fn fresh_parts(
+    ptcl: &mut effect_library::PtclFile,
+    warnings: &mut Vec<String>,
+) -> Result<bool> {
+    let version = ptcl.vfx_version;
+    let mut wanted = false;
+    for set in &ptcl.emitter_list.emitter_sets {
+        let mut parts = Vec::new();
+        preorder(&set.emitters, &mut parts);
+        wanted |= parts.iter().any(|e| needs_shader(&e.data));
+    }
+    if !wanted {
+        return Ok(false);
+    }
+    if version != eff_attrs::SSBU_VFX_VERSION {
+        warnings.push(format!(
+            "shader: shaders are built for Smash Ultimate's files (vfx version {}); this file is \
+             version {version}, so its new parts have none",
+            eff_attrs::SSBU_VFX_VERSION
+        ));
+        return Ok(false);
+    }
+    let binary = ptcl
+        .shader_info
+        .as_ref()
+        .and_then(|info| info.binary_data.clone())
+        .filter(|b| !b.is_empty());
+    let (file, mut container) = match &binary {
+        Some(binary) => (
+            Some(
+                eff_wgpu::bnsh::ShaderFile::read(binary)
+                    .map_err(|e| anyhow!("reading the shaders: {e}"))?,
+            ),
+            archive::Archive::read(binary).map_err(|e| anyhow!("reading the shaders: {e}"))?,
+        ),
+        None => (None, archive::Archive::new("effect_shaders")),
+    };
+    let template = file.as_ref().and_then(|f| f.programs.first());
+    let mut built: HashMap<Vec<u8>, i32> = HashMap::new();
+    let mut added = false;
+    let mut failed: Option<anyhow::Error> = None;
+    for set in &mut ptcl.emitter_list.emitter_sets {
+        each_mut(&mut set.emitters, &mut |emitter| {
+            if failed.is_some() || !needs_shader(&emitter.data) {
+                return;
+            }
+            let name = emitter.data.display_name();
+            let Ok(data) = emitter.data.write(version) else {
+                warnings.push(format!("shader:{name}: its settings could not be written"));
+                return;
+            };
+            let subsections: Vec<([u8; 4], Vec<u8>)> = emitter
+                .subsections
+                .iter()
+                .filter_map(|s| Some((s.magic.as_bytes().try_into().ok()?, s.data.clone())))
+                .collect();
+            // Two parts whose settings agree get one program. The name is part of the data, so
+            // leave it out of the key.
+            let mut key = data.clone();
+            let mut unnamed = emitter.data.clone();
+            crate::export::set_emitter_name(&mut unnamed, "");
+            if let Ok(bytes) = unnamed.write(version) {
+                key = bytes;
+            }
+            for (magic, bytes) in &subsections {
+                key.extend_from_slice(magic);
+                key.extend_from_slice(bytes);
+            }
+            let index = match built.get(&key) {
+                Some(&index) => index,
+                None => match eff_shadergen::rebuild::fresh(&data, &subsections, template) {
+                    Ok(program) => match container.add_program(&program) {
+                        Ok(index) => {
+                            let index = i32::try_from(index).unwrap_or(i32::MAX);
+                            built.insert(key, index);
+                            index
+                        }
+                        Err(e) => {
+                            failed = Some(anyhow!("adding a shader: {e}"));
+                            return;
+                        }
+                    },
+                    Err(why) => {
+                        warnings.push(format!("shader:{name}: {why}"));
+                        return;
+                    }
+                },
+            };
+            emitter.data.shader_references.shader_index = index;
+            // The serializer prefers the cached EMTR blob; clearing it re-encodes `data`.
+            emitter.cached_binary = None;
+            added = true;
+        });
+    }
+    if let Some(failed) = failed {
+        return Err(failed);
+    }
+    if added {
+        let info = ptcl
+            .shader_info
+            .get_or_insert_with(|| effect_library::ptcl_file::ShaderInfo {
+                binary_data: None,
+                compute_binary: None,
+                section_offset: 0,
+                compute_section_offset: None,
+                variations: Vec::new(),
+            });
+        info.binary_data = Some(container.write());
+    }
+    Ok(added)
+}
+
+/// Whether a part draws and has no shader to draw with.
+fn needs_shader(data: &effect_library::EmitterData) -> bool {
+    data.shader_references.shader_index < 0 && data.emitter_info.is_particle_draw != 0
+}
+
 /// A written `.eff` with its shader archives laid out again when one leaves too little room
 /// after its code: the game always keeps more than 0x400 bytes there, and effect_library's
 /// writer does not. A file that cannot be read this way is returned as it is.

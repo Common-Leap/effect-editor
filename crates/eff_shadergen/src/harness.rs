@@ -859,7 +859,11 @@ pub fn compare_fallible(
 pub fn corpus_root() -> PathBuf {
     std::env::var_os("EFF_CORPUS")
         .map(PathBuf::from)
-        .or_else(|| std::env::var_os("EFF_CORPUS_ROOT").or_else(|| std::env::var_os("VISIONARY_EFF_ROOT")).map(|r| PathBuf::from(r).join("effect")))
+        .or_else(|| {
+            std::env::var_os("EFF_CORPUS_ROOT")
+                .or_else(|| std::env::var_os("VISIONARY_EFF_ROOT"))
+                .map(|r| PathBuf::from(r).join("effect"))
+        })
         .unwrap_or_default()
 }
 

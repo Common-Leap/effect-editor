@@ -44,6 +44,39 @@ pub struct EffMod {
     /// and which external model comes with them.
     #[serde(default)]
     pub entry_edits: Vec<EntryEdit>,
+    /// Effects made in the editor, each a new emitter set (and, where the file has an entry
+    /// table, the entry that plays it). Their parts are a roster's slots like any other's.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub created: Vec<NewEffect>,
+}
+
+/// An effect made in the editor rather than copied from one.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct NewEffect {
+    /// The name the game spawns it by. Empty in a file without an entry table (a bare `.ptcl`),
+    /// where an effect is its emitter set.
+    #[serde(default)]
+    pub entry_name: String,
+    /// The new emitter set's name.
+    pub set_name: String,
+}
+
+/// What a part made in the editor starts as. Each is a complete, drawable part; every setting
+/// can be changed afterwards like any other part's.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NewPart {
+    /// A plain white particle that rises and fades.
+    #[default]
+    Basic,
+    /// A soft, still glow that swells and fades.
+    Glow,
+    /// Fast sparks that fly out and fall.
+    Sparks,
+    /// Slow puffs that drift up, grow and fade.
+    Smoke,
+    /// A flat ring that grows on the floor.
+    Ring,
 }
 
 impl EffMod {
@@ -90,11 +123,17 @@ impl EffMod {
                 .map(|r| name(&r.entry_name, &r.set_name)),
         );
         names.extend(self.entry_edits.iter().map(|e| e.entry_name.to_lowercase()));
+        names.extend(
+            self.created
+                .iter()
+                .map(|e| name(&e.entry_name, &e.set_name)),
+        );
         names.len()
     }
 
     pub fn is_empty(&self) -> bool {
         self.authored.is_empty()
+            && self.created.is_empty()
             && self.transplants.is_empty()
             && self.textures.is_empty()
             && self.textures_added.is_empty()
@@ -148,6 +187,10 @@ pub struct EmitterSlot {
     /// its texture was changed: the file it goes to need not have them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub textures: Vec<SlotTexture>,
+    /// A part made in the editor: it copies nothing, starts as this and gets a shader built
+    /// from its settings. `source_idx` and the other sources are ignored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_part: Option<NewPart>,
 }
 
 /// A texture a copied part brings from another file than its source's.

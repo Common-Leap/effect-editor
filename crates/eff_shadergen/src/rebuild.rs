@@ -400,6 +400,54 @@ pub fn program(part: &Part, program: &bnsh::Program) -> Result<Whole, String> {
     })
 }
 
+/// A whole program for a part with no program of its own to start from: a part made in an
+/// editor, or one whose shader is to be built from its settings alone. Both halves come from the
+/// part's settings (`data`, its emitter data, and its sub-sections), generated together as
+/// [`pair`] does. `template` is any program of the file, for the control section's words; with
+/// none (a file that has no shaders yet) the game's shared words are used.
+///
+/// Unlike [`program`] there is no part shader to reproduce first: the halves are checked only
+/// for being well formed. The generators are proven on the game's own parts (see the module
+/// docs); a setting they cannot build yet is refused with the reason.
+pub fn fresh(
+    data: &[u8],
+    subsections: &[([u8; 4], Vec<u8>)],
+    template: Option<&bnsh::Program>,
+) -> Result<archive::ProgramData, String> {
+    let magics: Vec<String> = subsections
+        .iter()
+        .map(|(magic, _)| String::from_utf8_lossy(magic).into_owned())
+        .collect();
+    let now = Config::from_part(data, &magics, BTreeSet::new());
+    let pixel_now = pixel::Config::from_part(data, &magics);
+    if let Some(why) = pixel::unsupported(&pixel_now) {
+        return Err(format!("the pixel shader generator cannot build {why} yet"));
+    }
+    let stripe = stripe_of(subsections);
+    let (vertex, pixel) = pair(now, stripe.as_ref(), &pixel_now)?;
+    let stage = |program: &ir::Program, kind: backend::Kind, at: usize| {
+        let template = template.and_then(|p| p.stages[at].clone());
+        let sealed = template.is_none();
+        let template = template.unwrap_or_else(|| bnsh::Stage {
+            control: backend::container::default_control(kind),
+            prefix: 0x30,
+            ..Default::default()
+        });
+        let mut stage = lower(program, kind, &template)?;
+        if sealed {
+            backend::container::seal_control(&mut stage.control, &stage.code);
+        }
+        stage
+            .validate()
+            .map_err(|e| format!("the new shader is not well formed: {e}"))?;
+        Ok::<_, String>(stage)
+    };
+    Ok(archive::ProgramData::graphics(
+        stage(&vertex, backend::Kind::Vertex, bnsh::STAGE_VERTEX)?,
+        stage(&pixel, backend::Kind::Pixel, bnsh::STAGE_FRAGMENT)?,
+    ))
+}
+
 /// The edited emitter data with every compiled setting the generator knows of: the part's
 /// compiled settings for `data` (for an editor to tell what an edit changes in the shader).
 pub fn compiled(

@@ -16,8 +16,7 @@ use crate::edits::AuthoredEdit;
 /// Whether an edit changes how many keys a table has, or whether it runs through them.
 pub fn changes_keys(edit: &AuthoredEdit) -> bool {
     edit.fields.attrs.keys().any(|id| {
-        eff_attrs::is_key_count(id)
-            || (id.starts_with("particle_color.") && id.ends_with("_type"))
+        eff_attrs::is_key_count(id) || (id.starts_with("particle_color.") && id.ends_with("_type"))
     })
 }
 

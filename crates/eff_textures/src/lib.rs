@@ -875,7 +875,9 @@ mod tests {
     /// container built from nothing, and this proves they agree on the game's own.
     #[test]
     fn every_texture_of_a_game_eff_survives_a_png_round_trip() {
-        let Some(root) = std::env::var_os("EFF_CORPUS_ROOT").or_else(|| std::env::var_os("VISIONARY_EFF_ROOT")).map(std::path::PathBuf::from)
+        let Some(root) = std::env::var_os("EFF_CORPUS_ROOT")
+            .or_else(|| std::env::var_os("VISIONARY_EFF_ROOT"))
+            .map(std::path::PathBuf::from)
         else {
             eprintln!("skipped: set EFF_CORPUS_ROOT to the extracted effect/ tree");
             return;
@@ -962,7 +964,9 @@ mod tests {
     /// eyeballed rather than only measured.
     #[test]
     fn previews_come_back_downscaled_and_opaque_where_the_texture_is() {
-        let Some(root) = std::env::var_os("EFF_CORPUS_ROOT").or_else(|| std::env::var_os("VISIONARY_EFF_ROOT")).map(std::path::PathBuf::from)
+        let Some(root) = std::env::var_os("EFF_CORPUS_ROOT")
+            .or_else(|| std::env::var_os("VISIONARY_EFF_ROOT"))
+            .map(std::path::PathBuf::from)
         else {
             eprintln!("skipped: set EFF_CORPUS_ROOT to the extracted effect/ tree");
             return;
@@ -1062,7 +1066,9 @@ mod tests {
     /// this was the common case, not an edge case.
     #[test]
     fn an_imported_texture_keeps_the_originals_channel_swizzle() {
-        let Some(root) = std::env::var_os("EFF_CORPUS_ROOT").or_else(|| std::env::var_os("VISIONARY_EFF_ROOT")).map(std::path::PathBuf::from)
+        let Some(root) = std::env::var_os("EFF_CORPUS_ROOT")
+            .or_else(|| std::env::var_os("VISIONARY_EFF_ROOT"))
+            .map(std::path::PathBuf::from)
         else {
             eprintln!("skipped: set EFF_CORPUS_ROOT to the extracted effect/ tree");
             return;
@@ -1127,7 +1133,9 @@ mod tests {
     /// encode and a re-decode. They are only allowed to differ by that compression.
     #[test]
     fn the_preview_after_an_import_matches_what_actually_ships() {
-        let Some(root) = std::env::var_os("EFF_CORPUS_ROOT").or_else(|| std::env::var_os("VISIONARY_EFF_ROOT")).map(std::path::PathBuf::from)
+        let Some(root) = std::env::var_os("EFF_CORPUS_ROOT")
+            .or_else(|| std::env::var_os("VISIONARY_EFF_ROOT"))
+            .map(std::path::PathBuf::from)
         else {
             eprintln!("skipped: set EFF_CORPUS_ROOT to the extracted effect/ tree");
             return;
@@ -1195,7 +1203,9 @@ mod tests {
     /// never touched, and nothing about it would be visible until something rendered wrong.
     #[test]
     fn duplicating_and_removing_a_texture_leaves_the_others_byte_identical() {
-        let Some(root) = std::env::var_os("EFF_CORPUS_ROOT").or_else(|| std::env::var_os("VISIONARY_EFF_ROOT")).map(std::path::PathBuf::from)
+        let Some(root) = std::env::var_os("EFF_CORPUS_ROOT")
+            .or_else(|| std::env::var_os("VISIONARY_EFF_ROOT"))
+            .map(std::path::PathBuf::from)
         else {
             eprintln!("skipped: set EFF_CORPUS_ROOT to the extracted effect/ tree");
             return;
@@ -1281,7 +1291,9 @@ mod tests {
     /// An import that is not the texture's own size must be refused, not resampled.
     #[test]
     fn a_differently_sized_image_is_refused() {
-        let Some(root) = std::env::var_os("EFF_CORPUS_ROOT").or_else(|| std::env::var_os("VISIONARY_EFF_ROOT")).map(std::path::PathBuf::from)
+        let Some(root) = std::env::var_os("EFF_CORPUS_ROOT")
+            .or_else(|| std::env::var_os("VISIONARY_EFF_ROOT"))
+            .map(std::path::PathBuf::from)
         else {
             eprintln!("skipped: set EFF_CORPUS_ROOT to the extracted effect/ tree");
             return;
@@ -1334,7 +1346,9 @@ mod tests {
     /// nothing" is indistinguishable from the bug this whole path exists to fix.
     #[test]
     fn painting_black_and_erasing_are_the_same_edit() {
-        let Some(root) = std::env::var_os("EFF_CORPUS_ROOT").or_else(|| std::env::var_os("VISIONARY_EFF_ROOT")).map(std::path::PathBuf::from)
+        let Some(root) = std::env::var_os("EFF_CORPUS_ROOT")
+            .or_else(|| std::env::var_os("VISIONARY_EFF_ROOT"))
+            .map(std::path::PathBuf::from)
         else {
             eprintln!("skipped: set EFF_CORPUS_ROOT to the extracted effect/ tree");
             return;
@@ -1417,7 +1431,9 @@ mod tests {
     /// the bytes legitimately differ while the sampled result must not.
     #[test]
     fn an_untouched_editable_round_trip_changes_nothing() {
-        let Some(root) = std::env::var_os("EFF_CORPUS_ROOT").or_else(|| std::env::var_os("VISIONARY_EFF_ROOT")).map(std::path::PathBuf::from)
+        let Some(root) = std::env::var_os("EFF_CORPUS_ROOT")
+            .or_else(|| std::env::var_os("VISIONARY_EFF_ROOT"))
+            .map(std::path::PathBuf::from)
         else {
             eprintln!("skipped: set EFF_CORPUS_ROOT to the extracted effect/ tree");
             return;
@@ -1489,7 +1505,9 @@ mod tests {
     /// that "paint black to cut a hole" means what it looks like, on every one of them.
     #[test]
     fn painting_an_exported_texture_black_erases_exactly_that_part() {
-        let Some(root) = std::env::var_os("EFF_CORPUS_ROOT").or_else(|| std::env::var_os("VISIONARY_EFF_ROOT")).map(std::path::PathBuf::from)
+        let Some(root) = std::env::var_os("EFF_CORPUS_ROOT")
+            .or_else(|| std::env::var_os("VISIONARY_EFF_ROOT"))
+            .map(std::path::PathBuf::from)
         else {
             eprintln!("skipped: set EFF_CORPUS_ROOT to the extracted effect/ tree");
             return;

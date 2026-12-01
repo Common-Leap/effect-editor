@@ -21,3 +21,4 @@ tempfile.workspace = true
 dirs.workspace = true
 
 [dev-dependencies]
+naga.workspace = true

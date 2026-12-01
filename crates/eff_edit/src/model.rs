@@ -366,8 +366,8 @@ fn convert_ptcl(source: &effect_library::PtclFile) -> PtclFile {
         .iter()
         .enumerate()
         .map(|(index, texture)| {
-            let described = pool
-                .and_then(|pool| eff_textures::describe(pool, index, &texture.name).ok());
+            let described =
+                pool.and_then(|pool| eff_textures::describe(pool, index, &texture.name).ok());
             TextureInfo {
                 tex_name: texture.name.clone(),
                 id: Some(texture.id),
@@ -542,7 +542,9 @@ mod tests {
     use super::load_effect;
 
     fn corpus_root() -> Option<std::path::PathBuf> {
-        std::env::var_os("EFF_CORPUS_ROOT").or_else(|| std::env::var_os("VISIONARY_EFF_ROOT")).map(std::path::PathBuf::from)
+        std::env::var_os("EFF_CORPUS_ROOT")
+            .or_else(|| std::env::var_os("VISIONARY_EFF_ROOT"))
+            .map(std::path::PathBuf::from)
     }
 
     /// The opacity of a part whose opacity is constant is that constant, not the key table it

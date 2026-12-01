@@ -1,0 +1,21 @@
+[package]
+name = "eff_preview"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Effects drawn the way the game draws them, with the game's own shaders, for an editor's preview"
+publish = false
+
+[dependencies]
+eff_wgpu.workspace = true
+eff_edit.workspace = true
+eff_attrs.workspace = true
+effect_library.workspace = true
+wgpu.workspace = true
+glam.workspace = true
+serde.workspace = true
+ssbh_wgpu.workspace = true
+
+[dev-dependencies]
+pollster.workspace = true
+naga.workspace = true

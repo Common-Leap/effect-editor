@@ -1,11 +1,13 @@
 use super::*;
-use eff_attrs::AttrValue;
 use crate::edits::{EffMod, EmitterFieldEdits};
+use eff_attrs::AttrValue;
 
 const MARIO: &str = "effect/fighter/mario/ef_mario.eff";
 
 fn mario() -> Option<Vec<u8>> {
-    let Some(root) = std::env::var_os("EFF_CORPUS_ROOT").or_else(|| std::env::var_os("VISIONARY_EFF_ROOT")) else {
+    let Some(root) =
+        std::env::var_os("EFF_CORPUS_ROOT").or_else(|| std::env::var_os("VISIONARY_EFF_ROOT"))
+    else {
         eprintln!("skipped: set VISIONARY_EFF_ROOT to the extracted effect/ tree");
         return None;
     };

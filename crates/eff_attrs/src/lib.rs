@@ -3398,7 +3398,9 @@ mod tests {
     /// angle past a full turn in any of the game's effect files.
     #[test]
     fn units_hold_the_games_values() {
-        let Some(root) = std::env::var_os("EFF_CORPUS_ROOT").or_else(|| std::env::var_os("VISIONARY_EFF_ROOT")).map(std::path::PathBuf::from)
+        let Some(root) = std::env::var_os("EFF_CORPUS_ROOT")
+            .or_else(|| std::env::var_os("VISIONARY_EFF_ROOT"))
+            .map(std::path::PathBuf::from)
         else {
             eprintln!("skipped: set EFF_CORPUS_ROOT to the extracted effect/ tree");
             return;

@@ -1,4 +1,6 @@
 //! Effect Editor: make and edit Smash Ultimate effect files and other games' particle files.
+// A window program on Windows; started from a terminal it writes to that terminal.
+#![windows_subsystem = "windows"]
 
 use std::path::PathBuf;
 
@@ -110,7 +112,24 @@ impl eframe::App for App {
     }
 }
 
+/// On Windows, a window program has no console: attach to the terminal it was started from, if
+/// any, so `--check`, `--render` and `--help` print there.
+#[cfg(windows)]
+fn attach_to_terminal() {
+    const ATTACH_PARENT_PROCESS: u32 = u32::MAX;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn AttachConsole(process_id: u32) -> i32;
+    }
+    // SAFETY: a plain Win32 call with no pointers handed over.
+    unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
+}
+
+#[cfg(not(windows))]
+fn attach_to_terminal() {}
+
 fn main() -> anyhow::Result<()> {
+    attach_to_terminal();
     // RADV can fail silently during wgpu's Linux auto-detection; Vulkan works there.
     #[cfg(target_os = "linux")]
     if std::env::var_os("WGPU_BACKEND").is_none() {

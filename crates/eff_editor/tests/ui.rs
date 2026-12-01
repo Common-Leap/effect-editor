@@ -54,6 +54,7 @@ fn editor(dark: bool) -> (Harness<'static, EditorApp>, Scripted) {
     let mut app = EditorApp::new(Box::new(host.clone()));
     app.dark = dark;
     app.viewport.playing = false;
+    app.show_build_time = false;
     let harness = Harness::builder()
         .with_size(egui::vec2(1440.0, 900.0))
         .with_theme(if dark {
@@ -423,4 +424,30 @@ fn a_file_without_textures_offers_to_add_a_picture() {
         1
     );
     assert_eq!(h.state().selection, Selection::Texture("flat".into()));
+}
+
+/// The window's layout holds still: frames after frames, every panel keeps its width (a row
+/// asking for a few pixels more than its panel grows the panel on every frame).
+#[test]
+fn the_layout_holds_still_frame_after_frame() {
+    let (mut h, _) = editor(true);
+    h.run();
+    h.get_by_label_contains("New effect file").click();
+    h.run();
+    h.get_by_label("Create").click();
+    settle(&mut h);
+    // The effect's row spans the outline; the section header spans the inspector.
+    let edges = |h: &Harness<'_, EditorApp>| {
+        let row = h.get_by_label("new_effect").rect();
+        let section = h.get_by_label("Where and when").rect();
+        (row.right(), section.left(), section.right())
+    };
+    let before = edges(&h);
+    h.run_steps(60);
+    assert_eq!(edges(&h), before);
+    for tab in ["Textures", "Shaders", "Effects"] {
+        h.get_all_by_label(tab).next().unwrap().click();
+        h.run_steps(20);
+    }
+    assert_eq!(edges(&h), before);
 }

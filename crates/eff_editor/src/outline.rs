@@ -70,37 +70,37 @@ pub(crate) fn panel(app: &mut EditorApp, root: &mut egui::Ui) {
                 OutlineTab::Shaders,
             ][tab];
             ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                let add_width = if app.outline_tab == OutlineTab::Shaders {
-                    0.0
-                } else {
-                    30.0
-                };
-                ui.scope(|ui| {
-                    ui.set_max_width(ui.available_width() - add_width);
+            // Right to left: the add button first, then the search field fills exactly what is
+            // left. Sizing the field by hand overflowed the panel and grew it every frame.
+            let row = egui::vec2(ui.available_width(), 26.0);
+            ui.allocate_ui_with_layout(
+                row,
+                egui::Layout::right_to_left(egui::Align::Center),
+                |ui| {
+                    if app.outline_tab == OutlineTab::Textures
+                        && app.doc.is_some()
+                        && eff_ui::icon_button(ui, icons::PLUS, "Add a picture as a texture")
+                            .clicked()
+                    {
+                        crate::textures::new_from_picture(app);
+                    }
+                    if app.outline_tab == OutlineTab::Effects
+                        && eff_ui::icon_button(ui, icons::PLUS, "New effect").clicked()
+                    {
+                        let name = app
+                            .doc
+                            .as_ref()
+                            .map(|d| d.unique_effect_name("new_effect"))
+                            .unwrap_or_default();
+                        app.dialog = Some(Dialog::NewEffect {
+                            name,
+                            preset: eff_edit::edits::NewPart::Glow,
+                            error: None,
+                        });
+                    }
                     eff_ui::search_field(ui, &mut app.outline_query, "Search");
-                });
-                if app.outline_tab == OutlineTab::Textures
-                    && app.doc.is_some()
-                    && eff_ui::icon_button(ui, icons::PLUS, "Add a picture as a texture").clicked()
-                {
-                    crate::textures::new_from_picture(app);
-                }
-                if app.outline_tab == OutlineTab::Effects
-                    && eff_ui::icon_button(ui, icons::PLUS, "New effect").clicked()
-                {
-                    let name = app
-                        .doc
-                        .as_ref()
-                        .map(|d| d.unique_effect_name("new_effect"))
-                        .unwrap_or_default();
-                    app.dialog = Some(Dialog::NewEffect {
-                        name,
-                        preset: eff_edit::edits::NewPart::Glow,
-                        error: None,
-                    });
-                }
-            });
+                },
+            );
             ui.add_space(4.0);
             ui.separator();
             egui::ScrollArea::vertical()

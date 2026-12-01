@@ -762,17 +762,7 @@ impl Document {
             String::new()
         };
         let part = eff_edit::create::preset_name(preset).to_lowercase();
-        let sets = self.view().ptcl.emitter_sets.len();
-        self.edit(|edits, view| {
-            Self::dress_new_part(
-                edits,
-                view,
-                &set_name,
-                &entry_name,
-                &part,
-                PartRef { set: sets, part: 0 },
-                preset,
-            );
+        self.edit(|edits, _| {
             edits.created.push(NewEffect {
                 entry_name: entry_name.clone(),
                 set_name: set_name.clone(),
@@ -796,40 +786,6 @@ impl Document {
             .iter()
             .position(|s| s.name == set_name)
             .ok_or_else(|| anyhow!("the new effect did not build"))
-    }
-
-    /// Give a new part of `preset` the picture its preset draws with: the pattern texture (added
-    /// to the file once) in its first slot, sampled by its colour and opacity.
-    fn dress_new_part(
-        edits: &mut EffMod,
-        view: &LoadedEffect,
-        set_name: &str,
-        entry_name: &str,
-        part_name: &str,
-        at: PartRef,
-        preset: NewPart,
-    ) {
-        let pattern = eff_edit::create::preset_pattern(preset);
-        let texture = pattern.texture_name().to_string();
-        let in_file = view
-            .ptcl
-            .bntx_textures
-            .iter()
-            .any(|t| t.tex_name == texture);
-        let queued = edits.textures_new.iter().any(|t| t.texture_name == texture);
-        if !in_file && !queued {
-            edits.textures_new.push(eff_edit::edits::NewTexture {
-                texture_name: texture.clone(),
-                png_path: String::new(),
-                format: eff_textures::NewFormat::Colour,
-                pattern: Some(pattern),
-            });
-        }
-        let edit = authored_mut(edits, set_name, entry_name, at, part_name);
-        edit.fields.texture_name = Some(texture);
-        for (id, value) in eff_edit::create::textured_settings() {
-            edit.fields.attrs.insert(id.to_string(), value);
-        }
     }
 
     /// The roster of `set` in the edits, made from the set as opened if it has none yet.
@@ -934,16 +890,6 @@ impl Document {
                 },
             );
             at = index;
-            let (set_name, entry_name) = (roster.set_name.clone(), roster.entry_name.clone());
-            Self::dress_new_part(
-                edits,
-                view,
-                &set_name,
-                &entry_name,
-                &name,
-                PartRef { set, part: index },
-                preset,
-            );
             Ok(())
         })?;
         Ok(PartRef { set, part: at })

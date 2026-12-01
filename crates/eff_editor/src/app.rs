@@ -102,6 +102,9 @@ pub struct EditorApp {
     /// Set when the window should close (after Quit with nothing unsaved).
     pub quit: bool,
     pub dark: bool,
+    /// Show how long the last build took in the status bar (tests turn it off: it changes from
+    /// run to run).
+    pub show_build_time: bool,
 }
 
 /// Most recent files remembered.
@@ -128,6 +131,7 @@ impl EditorApp {
             opened: 0,
             quit: false,
             dark: true,
+            show_build_time: true,
         }
     }
 
@@ -491,9 +495,10 @@ impl EditorApp {
                     ));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         match doc.state() {
-                            BuildState::Ready => {
+                            BuildState::Ready if self.show_build_time => {
                                 ui.label(format!("Built in {} ms", doc.built().took.as_millis()));
                             }
+                            BuildState::Ready => {}
                             BuildState::Building => {
                                 ui.spinner();
                             }

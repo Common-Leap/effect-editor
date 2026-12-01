@@ -1,0 +1,20 @@
+[package]
+name = "eff_ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Themed egui widgets for the effect editor: property grids, keyframe curves, trees, timeline and toasts"
+publish = false
+
+[dependencies]
+# The kit draws all of its own text, so it needs egui's bundled fonts whatever the app enables.
+egui = { workspace = true, features = ["default_fonts"] }
+
+[dev-dependencies]
+eframe.workspace = true
+egui_kittest.workspace = true
+
+# winit needs a windowing backend on Linux (only the gallery example opens a window).
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+eframe = { workspace = true, features = ["wayland", "x11"] }

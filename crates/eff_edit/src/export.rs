@@ -554,6 +554,87 @@ fn sampled_texture_ids(ptcl: &effect_library::PtclFile) -> std::collections::Has
     used
 }
 
+/// Give each part made from a preset the picture its preset draws with: the pattern texture,
+/// added to the file the first time a part needs it, in the part's first texture slot. Runs
+/// before the authored edits, so a texture the user picks for the part replaces it.
+fn attach_preset_pictures(
+    file: &mut effect_library::NamcoEffectFile,
+    rosters: &[crate::edits::EmitterRoster],
+) -> Result<()> {
+    let Some(ptcl) = file.ptcl_file.as_mut() else {
+        return Ok(());
+    };
+    for roster in rosters {
+        for slot in &roster.slots {
+            let Some(preset) = slot.new_part else {
+                continue;
+            };
+            let pattern = crate::create::preset_pattern(preset);
+            let name = pattern.texture_name();
+            let info =
+                ptcl.texture_info
+                    .get_or_insert_with(|| effect_library::ptcl_file::TextureInfo {
+                        descriptors: Vec::new(),
+                        binary_data: None,
+                        section_offset: 0,
+                        desc_table_magic: *b"GTNT",
+                    });
+            let id = match info.descriptors.iter().find(|d| d.name == name) {
+                Some(d) => d.id,
+                None => {
+                    let names: Vec<String> =
+                        info.descriptors.iter().map(|d| d.name.clone()).collect();
+                    let pool = eff_textures::new_texture(
+                        info.binary_data.as_deref(),
+                        &names,
+                        name,
+                        &pattern.png(),
+                        eff_textures::NewFormat::Colour,
+                    )
+                    .with_context(|| format!("drawing the texture '{name}'"))?;
+                    let taken: Vec<u64> = info.descriptors.iter().map(|d| d.id).collect();
+                    let id = eff_textures::unused_descriptor_id(&taken, name);
+                    info.descriptors
+                        .push(effect_library::ptcl_file::TextureDescriptor {
+                            id,
+                            name: name.to_string(),
+                        });
+                    info.binary_data = Some(pool);
+                    id
+                }
+            };
+            let Some(set) = ptcl
+                .emitter_list
+                .emitter_sets
+                .iter_mut()
+                .find(|s| s.name == roster.set_name)
+            else {
+                continue;
+            };
+            let mut found = false;
+            fn each(
+                emitters: &mut [effect_library::structs::Emitter],
+                name: &str,
+                id: u64,
+                found: &mut bool,
+            ) {
+                for e in emitters {
+                    if !*found && e.data.display_name() == name {
+                        if let Some(sampler) = e.data.sampler0.as_mut() {
+                            sampler.texture_id = id;
+                            e.cached_binary = None;
+                        }
+                        *found = true;
+                    }
+                    each(&mut e.children, name, id, found);
+                }
+            }
+            each(&mut set.emitters, &slot.name, id, &mut found);
+        }
+    }
+    Ok(())
+}
+
 /// Add the textures made from pictures in a chosen format, making the file's texture pool and
 /// its table when it has none yet.
 fn apply_new_textures(
@@ -1617,6 +1698,7 @@ fn rebuild_eff_bytes_filtered(
     // Warnings go to stderr rather than a channel: the export UI reports the file it wrote, and
     // anything dropped here has already been surfaced by the live carrier build.
     apply_new_textures(&mut namco, &eff.textures_new)?;
+    attach_preset_pictures(&mut namco, &eff.rosters)?;
     apply_texture_additions(&mut namco, &eff.textures_added, &mut warnings)?;
     {
         let ptcl = namco

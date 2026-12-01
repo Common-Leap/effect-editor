@@ -311,20 +311,29 @@ fn a_texture_made_from_a_picture_is_sampled_by_a_new_part() {
             .texture_info
             .as_ref()
             .expect("the file has textures now");
-        assert_eq!(info.descriptors.len(), 1);
-        assert_eq!(info.descriptors[0].name, "my_disc");
+        // The picture, and the glow preset's own soft dot, which the picture replaces in the
+        // part's slot.
+        assert_eq!(info.descriptors.len(), 2);
+        let disc = info
+            .descriptors
+            .iter()
+            .find(|d| d.name == "my_disc")
+            .unwrap();
         let part = &ptcl.emitter_list.emitter_sets[0].emitters[0].data;
-        assert_eq!(
-            part.sampler0.as_ref().unwrap().texture_id,
-            info.descriptors[0].id
-        );
+        assert_eq!(part.sampler0.as_ref().unwrap().texture_id, disc.id);
         assert_programs_translate(&file);
         // The model reads the texture back at its size.
         let view = eff_edit::model::load_effect_bytes(&bytes).unwrap();
-        assert_eq!(view.ptcl.bntx_textures[0].width, 64);
+        let at = view
+            .ptcl
+            .bntx_textures
+            .iter()
+            .position(|t| t.tex_name == "my_disc")
+            .unwrap();
+        assert_eq!(view.ptcl.bntx_textures[at].width, 64);
         let picture = eff_textures::decode_preview(
             view.texture_pool.as_ref().unwrap(),
-            0,
+            at,
             "my_disc",
             eff_textures::Form::Raw,
             None,

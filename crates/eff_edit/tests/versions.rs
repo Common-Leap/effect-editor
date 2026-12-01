@@ -106,7 +106,8 @@ fn every_version_takes_new_effects_and_reads_them_back() {
             let glow = eff_attrs::read_all(&set.emitters[0].data);
             let want = eff_attrs::read_all(&expected);
             for (n, attr) in eff_attrs::table().iter().enumerate() {
-                if attr.id == "shader_references.shader_index" {
+                // The shader and the picture are given as the file is written.
+                if attr.id == "shader_references.shader_index" || attr.id == "sampler0.texture_id" {
                     continue;
                 }
                 match (glow[n], want[n]) {

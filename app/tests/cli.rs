@@ -47,7 +47,7 @@ fn check_reports_a_file_and_fails_on_one_that_is_not() {
     );
     let text = String::from_utf8_lossy(&out.stdout);
     assert!(
-        text.contains("vfx 22, 1 effects, 1 parts, 0 textures"),
+        text.contains("vfx 22, 1 effects, 1 parts, 1 textures"),
         "{text}"
     );
     let out = program()

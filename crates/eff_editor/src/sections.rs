@@ -8,7 +8,7 @@ use egui::Ui;
 use eff_edit::model::{EmitterDef, EmitterSubsectionDef};
 
 mod custom_shader;
-mod sections;
+mod list;
 
 #[derive(Clone, Copy)]
 enum Kind {
@@ -668,10 +668,10 @@ pub fn draw(ui: &mut Ui, emitter: &mut EmitterDef, pristine: &EmitterDef) -> boo
     ui.horizontal(|ui| {
         ui.label(egui::RichText::new("Animations & extra settings").strong());
         ui.menu_button("Add", |ui| {
-            for (group, list) in sections::offered() {
+            for (group, list) in list::offered() {
                 ui.menu_button(group, |ui| {
                     for (magic, title) in list {
-                        let blocked = sections::add_block(emitter, magic);
+                        let blocked = list::add_block(emitter, magic);
                         let button = ui.add_enabled(blocked.is_none(), egui::Button::new(title));
                         if button
                             .on_hover_text(format!("Stored in the file as {magic}"))
@@ -687,7 +687,7 @@ pub fn draw(ui: &mut Ui, emitter: &mut EmitterDef, pristine: &EmitterDef) -> boo
         });
     });
     if let Some(magic) = added {
-        sections::add(emitter, magic);
+        list::add(emitter, magic);
         changed = true;
     }
     let mut removed = None;
@@ -699,7 +699,7 @@ pub fn draw(ui: &mut Ui, emitter: &mut EmitterDef, pristine: &EmitterDef) -> boo
             .and_then(|at| pristine.subsections.get(at))
             .filter(|p| p.magic == magic);
         let was_edited = own.is_none_or(|p| p.data != emitter.subsections[index].data);
-        let blocked = sections::remove_block(emitter, &magic);
+        let blocked = list::remove_block(emitter, &magic);
         let title = section_title(&magic);
         let heading = if was_edited {
             format!("{title} •")

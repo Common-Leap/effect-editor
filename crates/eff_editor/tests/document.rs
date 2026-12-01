@@ -59,8 +59,8 @@ fn settings_edit_reset_undo_and_redo() {
     let set = doc.add_effect("e", NewPart::Basic).unwrap();
     let at = PartRef { set, part: 0 };
     let rate = doc.attr(at, "emission.rate").unwrap().as_f32();
-    // A new part starts with its picture's settings recorded.
     let dressed = doc.edited_count(at);
+    assert_eq!(dressed, 0, "a new part starts with nothing edited");
     doc.set_attr(at, "emission.rate", AttrValue::Float(rate + 4.0))
         .unwrap();
     built(&mut doc);

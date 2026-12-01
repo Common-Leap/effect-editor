@@ -6,8 +6,10 @@
 //! rates, scroll scales) are what the game expects. A [`NewPart`] preset then sets what makes it
 //! look like something: rate, life, size, motion, colour and opacity over its life, blending.
 //!
-//! A new part samples no texture and has no shader of its own; the export builds one from its
-//! settings (`eff_shadergen::rebuild::fresh`), so it draws the same in the preview and in game.
+//! A new part has no shader of its own; the export builds one from its settings
+//! (`eff_shadergen::rebuild::fresh`), so it draws the same in the preview and in game. Its picture
+//! is drawn too ([`preset_pattern`]), added to the file once and put in its first texture slot as
+//! the file is written.
 
 use eff_attrs::AttrValue;
 use effect_library::structs::{Emitter, EmitterSet};
@@ -82,8 +84,8 @@ pub fn preset_pattern(preset: NewPart) -> eff_textures::Pattern {
     }
 }
 
-/// What a part of `preset` needs set to draw with its picture once the file has it: the texture
-/// in its first slot, and colour and opacity taken from the texture times the part's.
+/// How a part of a preset mixes its picture: colour and opacity are the texture's times the
+/// part's.
 pub fn textured_settings() -> [(&'static str, AttrValue); 2] {
     [
         ("combiner.color_combiner_process", AttrValue::Int(1)),
@@ -105,9 +107,11 @@ pub fn part_data(version: u16, preset: NewPart) -> EmitterData {
             eff_attrs::write(&mut data, &field.id, AttrValue::UInt(u64::MAX));
         }
     }
-    // Colour alone: no texture is sampled until one is picked.
-    int(&mut data, "combiner.color_combiner_process", 0);
-    int(&mut data, "combiner.alpha_combiner_process", 0);
+    // Colour and opacity are the picture's times the part's. The picture goes in its first
+    // texture slot when the file is written (`export::attach_preset_pictures`).
+    for (id, value) in textured_settings() {
+        put(&mut data, id, value);
+    }
     int(&mut data, "render_state.is_alpha_test", 0);
     int(&mut data, "particle_color.color0_type", 0);
     int(&mut data, "particle_color.alpha0_type", 2);

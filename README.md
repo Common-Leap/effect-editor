@@ -66,8 +66,7 @@ was.
 
 The reader and writer handle every vfx version `effect_library` knows: before 22, 22 (Smash
 Ultimate), 36, 37 to 40, 41 to 49, 50 and 51, and 52 (four more animation channels), each with
-its own layout. The format fixes for 20, 51 and 52 live on EffectLibraryRust's `newer-versions`
-branch, used through `[patch.crates-io]` until it is released. A file of any of them
+its own layout (`effect_library` 1.1.5 and later). A file of any of them
 opens, edits, takes new effects and parts, and saves; the tests make and read back files at each
 side of every layout change. Shaders are built for Smash Ultimate's version only: a new part in a
 file of another version is written without one, and the build says so. The 3D view draws Smash

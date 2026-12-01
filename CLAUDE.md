@@ -8,8 +8,6 @@
 - Other games: `EFF_SWITCH_EFFECTS=~/.cache/builds/effect-editor/switch-effects` runs
   `eff_edit/tests/other_games.rs` over 2,400 `.ptcl` files pulled from the user's Switch backups
   (BOTW, Odyssey, 3D World, Link's Awakening, TOTK, Wonder). Backups and dumps are read-only.
-- `effect_library` is patched to `../EffectLibraryRust/crate` (branch `newer-versions`) here and in
-  Visionary until that branch is released.
 - Window tests render on the GPU headless (`crates/eff_editor/tests/ui.rs`); never open the app
   on the user's desktop to look at it.
 - The crates are shared with Visionary (`~/Workshop/Visionary`, branch `effect-libraries`, path

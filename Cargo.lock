@@ -1176,7 +1176,9 @@ dependencies = [
 
 [[package]]
 name = "effect_library"
-version = "1.1.4"
+version = "1.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c03ee6e805720a5d743a802e7648fcc348d4f317d05f645726ba285570895229"
 dependencies = [
  "base64",
  "byteorder",

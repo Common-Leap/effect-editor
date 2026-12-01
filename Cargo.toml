@@ -13,7 +13,7 @@ rust-version = "1.95"
 
 [workspace.dependencies]
 # File formats
-effect_library = "1.1.4"
+effect_library = "1.1.5"
 eff_wgpu = { git = "https://github.com/Common-Leap/eff_wgpu", rev = "cfe493ec71141fc6bf26546505ffde4bbb68b89c" }
 bntx = { git = "https://github.com/ScanMountGoat/bntx.git", rev = "87fffc7d17238cb07ff93ec75e0a7b5db15f4683" }
 binrw = "0.15"
@@ -59,8 +59,3 @@ debug = "line-tables-only"
 
 [profile.test]
 debug = "line-tables-only"
-
-# The format library's fixes for the files of vfx 20, 51 and 52 (Breath of the Wild, Tears of the
-# Kingdom, Wonder), on EffectLibraryRust's `newer-versions` branch until it is released.
-[patch.crates-io]
-effect_library = { path = "../EffectLibraryRust/crate" }

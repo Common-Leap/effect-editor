@@ -249,16 +249,18 @@ pub(crate) fn inspector(app: &mut EditorApp, ui: &mut egui::Ui, index: usize) {
         };
         grid.row("Reads")
             .hover("Inputs the stage reads")
-            .show(|ui| ui.label(names(&stage_data.reflection.inputs)));
+            .show(|ui| ui.add(egui::Label::new(names(&stage_data.reflection.inputs)).wrap()));
         if stage == bnsh::STAGE_VERTEX {
             grid.row("Passes on")
-                .show(|ui| ui.label(names(&stage_data.reflection.outputs)));
+                .show(|ui| ui.add(egui::Label::new(names(&stage_data.reflection.outputs)).wrap()));
         }
         grid.row("Textures")
-            .show(|ui| ui.label(names(&stage_data.reflection.samplers)));
+            .show(|ui| ui.add(egui::Label::new(names(&stage_data.reflection.samplers)).wrap()));
         grid.row("Constants")
             .hover("The constant banks the stage reads")
-            .show(|ui| ui.label(names(&stage_data.reflection.constant_buffers)));
+            .show(|ui| {
+                ui.add(egui::Label::new(names(&stage_data.reflection.constant_buffers)).wrap())
+            });
     });
     let text = app.shader_text.text(doc, index, stage);
     if let Some(text) = text {

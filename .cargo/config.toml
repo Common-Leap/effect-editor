@@ -1,0 +1,5 @@
+# image_dds's encoder (intel_tex_2) links prebuilt ISPC/C++ objects that reference the C++
+# personality routine. Feature unification turns the encoder on for every binary in the
+# workspace, so every binary links the C++ runtime.
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-C", "link-arg=-lstdc++"]

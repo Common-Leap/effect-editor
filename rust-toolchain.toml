@@ -1,0 +1,5 @@
+[toolchain]
+# egui 0.37 needs Rust 1.95 or newer. Pinned so every build uses the same compiler; the
+# Windows target is for the release packages.
+channel = "1.97.1"
+targets = ["x86_64-pc-windows-msvc"]

@@ -1,0 +1,23 @@
+[package]
+name = "eff_edit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Effect files as an editor sees them, edits recorded against them, and the edited file written back byte-exactly"
+publish = false
+
+[dependencies]
+effect_library.workspace = true
+eff_wgpu.workspace = true
+eff_shadergen.workspace = true
+eff_attrs.workspace = true
+eff_textures.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+glam.workspace = true
+image.workspace = true
+tempfile.workspace = true
+dirs.workspace = true
+
+[dev-dependencies]

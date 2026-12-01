@@ -1,0 +1,7 @@
+/target
+**/*.rs.bk
+/tests/snapshots/**/*.new.png
+/tests/snapshots/**/*.diff.png
+**/snapshots/**/*.new.png
+**/snapshots/**/*.diff.png
+**/snapshots/**/*.old.png

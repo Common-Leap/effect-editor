@@ -1,0 +1,55 @@
+[workspace]
+resolver = "2"
+members = ["crates/*", "app"]
+exclude = []
+default-members = ["crates/*", "app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/Common-Leap/effect-editor"
+rust-version = "1.95"
+
+[workspace.dependencies]
+# File formats
+effect_library = "1.1.4"
+eff_wgpu = { git = "https://github.com/Common-Leap/eff_wgpu", rev = "cfe493ec71141fc6bf26546505ffde4bbb68b89c" }
+bntx = { git = "https://github.com/ScanMountGoat/bntx.git", rev = "87fffc7d17238cb07ff93ec75e0a7b5db15f4683" }
+binrw = "0.15"
+image_dds = "0.7"
+image = { version = "0.25", default-features = false, features = ["png"] }
+# Rendering
+wgpu = "30.0.2"
+glam = "0.34.3"
+ssbh_wgpu = { git = "https://github.com/Common-Leap/ssbh_wgpu", rev = "e3a603f0b7c3fe2a10a2077cf4e27f75a3c8f7f0" }
+# UI
+egui = "0.37.0"
+eframe = { version = "0.37.0", default-features = false, features = ["wgpu", "default_fonts", "clipboard", "links"] }
+egui-wgpu = "0.37.0"
+egui_extras = "0.37.0"
+egui_kittest = { version = "0.37.0", features = ["wgpu", "snapshot"] }
+# Utilities
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1"
+tempfile = "3"
+rfd = "0.18"
+dirs = "7"
+naga = { version = "30.0.2", features = ["wgsl-in"] }
+pollster = "0.4"
+
+# Workspace crates
+eff_attrs = { path = "crates/eff_attrs" }
+eff_textures = { path = "crates/eff_textures" }
+eff_edit = { path = "crates/eff_edit" }
+eff_shadergen = { path = "crates/eff_shadergen" }
+eff_preview = { path = "crates/eff_preview" }
+eff_ui = { path = "crates/eff_ui" }
+eff_editor = { path = "crates/eff_editor" }
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.dev]
+opt-level = 1

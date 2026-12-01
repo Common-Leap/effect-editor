@@ -35,9 +35,17 @@ pub fn preset_name(preset: NewPart) -> &'static str {
         .unwrap_or("Basic")
 }
 
+thread_local! {
+    /// The settings the last [`part_data`] could not write, for its tests.
+    static MISSING: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Write a preset's setting. A version without it (an older file has no colour combiner block,
+/// say) simply does not get it.
 fn put(data: &mut EmitterData, id: &str, value: AttrValue) {
-    let written = eff_attrs::write(data, id, value);
-    debug_assert!(written, "{id} is not a setting of this version");
+    if !eff_attrs::write(data, id, value) {
+        MISSING.with(|m| m.borrow_mut().push(id.to_string()));
+    }
 }
 
 fn float(data: &mut EmitterData, id: &str, value: f32) {
@@ -66,10 +74,17 @@ fn keys(data: &mut EmitterData, table: &str, count_id: &str, keys: &[(f32, [f32;
 
 /// The settings of a new part of `preset`, in the layout of vfx `version`.
 pub fn part_data(version: u16, preset: NewPart) -> EmitterData {
+    MISSING.with(|m| m.borrow_mut().clear());
     let mut data = eff_attrs::blank_emitter_data(version);
     for (id, value) in typical::TYPICAL {
         // A setting this version does not have is simply not there.
         eff_attrs::write(&mut data, id, *value);
+    }
+    // Later versions' extra texture slots sample nothing either.
+    for field in eff_attrs::raw::fields(version) {
+        if field.id.ends_with(".TextureID") {
+            eff_attrs::write(&mut data, &field.id, AttrValue::UInt(u64::MAX));
+        }
     }
     // Colour alone: no texture is sampled until one is picked.
     int(&mut data, "combiner.color_combiner_process", 0);
@@ -265,6 +280,8 @@ mod tests {
         }
         for (preset, _) in PRESETS {
             let _ = part_data(eff_attrs::SSBU_VFX_VERSION, *preset);
+            let missing = MISSING.with(|m| m.borrow().clone());
+            assert!(missing.is_empty(), "{preset:?}: {missing:?}");
         }
     }
 

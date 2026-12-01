@@ -50,6 +50,12 @@ eff_editor = { path = "crates/eff_editor" }
 
 [profile.dev.package."*"]
 opt-level = 3
+debug = false
 
 [profile.dev]
 opt-level = 1
+# Line tables are enough for a backtrace; full debug info made each test binary half a gigabyte.
+debug = "line-tables-only"
+
+[profile.test]
+debug = "line-tables-only"

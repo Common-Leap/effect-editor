@@ -25,6 +25,25 @@ pub const BACKDROP_LINEAR: [f32; 3] = [0.05, 0.05, 0.1];
 /// The floor under grounded effects, a shade darker than the backdrop.
 pub const FLOOR_LINEAR: [f32; 3] = [0.028, 0.028, 0.055];
 
+/// The device an [`EffectScene`] needs from `adapter`: the model renderer's texture formats where
+/// the adapter has them, and the adapter's own limits (effects bind more textures per stage than
+/// wgpu's defaults allow). The same request Visionary's window makes.
+pub fn device_descriptor(adapter: &wgpu::Adapter) -> wgpu::DeviceDescriptor<'static> {
+    let wanted = ssbh_wgpu::REQUIRED_FEATURES;
+    let features = if adapter.features().contains(wanted) {
+        wanted
+    } else {
+        wgpu::Features::empty()
+    };
+    wgpu::DeviceDescriptor {
+        label: Some("effect scene"),
+        required_features: features,
+        required_limits: adapter.limits(),
+        memory_hints: wgpu::MemoryHints::default(),
+        ..Default::default()
+    }
+}
+
 /// How the viewport looks around the effects.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Look {

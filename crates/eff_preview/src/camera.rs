@@ -26,6 +26,7 @@ impl Default for CameraView {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Camera {
     pub translation: Vec3,
     pub rotation: Vec3,

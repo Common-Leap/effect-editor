@@ -1,0 +1,29 @@
+[package]
+name = "eff_editor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "An effect file editor's document and panels: settings, parts, textures, shaders and the preview"
+publish = false
+
+[dependencies]
+eff_attrs.workspace = true
+eff_edit.workspace = true
+eff_textures.workspace = true
+eff_shadergen.workspace = true
+eff_preview.workspace = true
+eff_wgpu.workspace = true
+effect_library.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+glam.workspace = true
+image.workspace = true
+egui.workspace = true
+egui-wgpu.workspace = true
+wgpu.workspace = true
+eff_ui.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+egui_kittest.workspace = true

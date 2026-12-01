@@ -1033,10 +1033,15 @@ fn load_file(
         ),
     };
     let emitters = set_emitters(ptcl_file);
-    let sets = eff_edit::model::entry_set_handles(&file)
+    let mut sets: HashMap<String, usize> = eff_edit::model::entry_set_handles(&file)
         .into_iter()
         .filter_map(|(name, set)| Some((name.to_lowercase(), usize::try_from(set).ok()?)))
         .collect();
+    // A set plays under its own name too, for files with no entry table (a bare `.ptcl`) and
+    // for sets no entry names. An entry of the same name keeps it.
+    for (index, set) in ptcl_file.emitter_list.emitter_sets.iter().enumerate() {
+        sets.entry(set.name.to_lowercase()).or_insert(index);
+    }
     let descriptors = ptcl_file
         .texture_info
         .as_ref()

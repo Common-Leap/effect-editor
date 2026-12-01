@@ -2568,8 +2568,8 @@ fn apply_fields(em: &mut effect_library::structs::Emitter, f: &EmitterFieldEdits
     for (id, value) in &f.attrs {
         if !eff_attrs::write(d, id, *value) {
             eprintln!(
-                "[EFF-EXPORT] warning: emitter '{}' carries an edit to unknown attribute '{id}' \
-                 — skipped",
+                "[EFF-EXPORT] warning: emitter '{}' carries an edit to '{id}', which it does not \
+                 have — skipped",
                 d.display_name()
             );
         }

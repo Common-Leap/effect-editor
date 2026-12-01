@@ -47,6 +47,8 @@ pub struct EmitterDef {
     /// emitter has no such block at all (no sampler 2, no combiner of that layout) — which the
     /// UI shows as an absent row rather than as a zero.
     pub attrs: Vec<Option<eff_attrs::AttrValue>>,
+    /// The fields no named attribute covers, by their `raw:` id (see [`eff_attrs::raw`]).
+    pub raw: std::collections::BTreeMap<String, eff_attrs::AttrValue>,
     /// Opaque EMTR child sections. Emitter animations (`EA__`) and documented field/stripe
     /// sections are decoded by the editor, while their original bytes remain the source of
     /// truth so unknown data survives byte-for-byte.
@@ -277,8 +279,21 @@ pub fn entry_set_handles(file: &effect_library::NamcoEffectFile) -> HashMap<Stri
 pub fn load_effect(path: &Path) -> Result<LoadedEffect> {
     let bytes =
         std::fs::read(path).with_context(|| format!("failed to read {}", path.display()))?;
-    let file = effect_library::NamcoEffectFile::load(&bytes)
-        .with_context(|| format!("failed to parse {}", path.display()))?;
+    load_effect_bytes(&bytes).with_context(|| format!("failed to parse {}", path.display()))
+}
+
+/// [`load_effect`] for a file already in memory: an `.eff`, or a bare `.ptcl` (read as one with
+/// no entries, see [`crate::container`]).
+pub fn load_effect_bytes(bytes: &[u8]) -> Result<LoadedEffect> {
+    let wrapped;
+    let bytes = match crate::container::detect(bytes) {
+        Some(crate::container::Container::Ptcl) => {
+            wrapped = crate::container::wrap_ptcl(bytes);
+            &wrapped[..]
+        }
+        _ => bytes,
+    };
+    let file = effect_library::NamcoEffectFile::load(bytes)?;
     let handles = entry_set_handles(&file);
     let ptcl = file
         .ptcl_file
@@ -390,7 +405,14 @@ fn convert_ptcl(source: &effect_library::PtclFile) -> PtclFile {
         .iter()
         .map(|set| {
             let mut emitters = Vec::new();
-            flatten_emitters(&set.emitters, descriptors, &shaders, 0, &mut emitters);
+            flatten_emitters(
+                &set.emitters,
+                descriptors,
+                &shaders,
+                source.vfx_version,
+                0,
+                &mut emitters,
+            );
             EmitterSet {
                 name: set.name.clone(),
                 emitters,
@@ -408,16 +430,20 @@ fn flatten_emitters(
     source: &[effect_library::Emitter],
     textures: &[effect_library::ptcl_file::TextureDescriptor],
     shaders: &PartShaders,
+    version: u16,
     depth: u8,
     output: &mut Vec<EmitterDef>,
 ) {
     for emitter in source {
         let index = output.len();
-        output.push(convert_emitter(emitter, textures, shaders, depth, index));
+        output.push(convert_emitter(
+            emitter, textures, shaders, version, depth, index,
+        ));
         flatten_emitters(
             &emitter.children,
             textures,
             shaders,
+            version,
             depth.saturating_add(1),
             output,
         );
@@ -428,6 +454,7 @@ fn convert_emitter(
     emitter: &effect_library::Emitter,
     textures: &[effect_library::ptcl_file::TextureDescriptor],
     shaders: &PartShaders,
+    version: u16,
     depth: u8,
     index: usize,
 ) -> EmitterDef {
@@ -445,6 +472,7 @@ fn convert_emitter(
     EmitterDef {
         name: data.display_name(),
         attrs: eff_attrs::read_all(data),
+        raw: eff_attrs::raw::read(data, version),
         subsections: emitter
             .subsections
             .iter()

@@ -18,4 +18,5 @@ ssbh_wgpu.workspace = true
 
 [dev-dependencies]
 pollster.workspace = true
+image.workspace = true
 naga.workspace = true

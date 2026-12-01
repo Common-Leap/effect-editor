@@ -18,6 +18,8 @@
 //! That is not the same as zero, and the UI hides the row rather than offering an edit that
 //! `set` would drop on the floor.
 
+pub mod raw;
+
 use effect_library::{ColorType, EmitterData, WrapMode};
 use serde::{Deserialize, Serialize};
 
@@ -530,6 +532,52 @@ macro_rules! cmb_fg {
     };
 }
 
+/// From version 41 the combiner's shader type, apply alpha and distortion-by-distance bytes are
+/// read from the shader references block and written from there: the combiner's copies are
+/// mirrors (`CombinedEmitterCombinerV40::read`). Setting one sets both, so the file keeps it.
+fn mirror_v40(d: &mut EmitterData, field: &str, value: u8) {
+    if !matches!(
+        d.combiner,
+        Some(effect_library::EmitterCombinerVariant::V40(_))
+    ) {
+        return;
+    }
+    match field {
+        "shader_type" => d.shader_references.type_ = value,
+        "apply_alpha" => d.shader_references.val_0x2 = value,
+        "is_distortion_by_camera_distance" => d.shader_references.val_0x3 = value,
+        _ => {}
+    }
+}
+
+/// A loop rate of the particle data block: a 32-bit word before version 50, a 16-bit one from
+/// it (`ParticleData::read`). The emitter says which it is by its version 50 key tables.
+macro_rules! loop_rate {
+    ($g:expr, $id:expr, $label:expr, $doc:expr, $f:ident, $f16:ident) => {
+        Attr {
+            id: $id,
+            group: $g,
+            label: $label,
+            doc: $doc,
+            kind: AttrKind::Int,
+            get: |d| {
+                Some(AttrValue::Int(if d.emitter_static.anim1_keys.is_some() {
+                    d.particle_data.$f16 as i64
+                } else {
+                    d.particle_data.$f as i64
+                }))
+            },
+            set: |d, v| {
+                if d.emitter_static.anim1_keys.is_some() {
+                    AssignI64::assign_i64(&mut d.particle_data.$f16, v.as_i64());
+                } else {
+                    AssignI64::assign_i64(&mut d.particle_data.$f, v.as_i64());
+                }
+            },
+        }
+    };
+}
+
 macro_rules! cmb_wide {
     ($g:expr, $id:expr, $label:expr, $doc:expr, $f:ident) => {
         Attr {
@@ -554,6 +602,7 @@ macro_rules! cmb_wide {
                     Some(V::V40(c)) => c.$f = value,
                     _ => {}
                 }
+                mirror_v40(d, stringify!($f), value);
             },
         }
     };
@@ -583,6 +632,7 @@ macro_rules! cmb_wide_fg {
                     Some(V::V40(c)) => c.$f = value,
                     _ => {}
                 }
+                mirror_v40(d, stringify!($f), value);
             },
         }
     };
@@ -1681,40 +1731,45 @@ fn particle() -> Vec<Attr> {
             "Whether the trimming primitive is stored in another binary",
             particle_data.prim_flag2
         ),
-        it!(
+        loop_rate!(
             G_ANIM_RATES,
             "particle_data.color0_loop_rate",
             "Colour 0 loop rate",
             "Colour 0 loop frame rate, as a percent of one cycle's lifespan",
-            particle_data.color0_loop_rate
+            color0_loop_rate,
+            color0_loop_rate16
         ),
-        it!(
+        loop_rate!(
             G_ANIM_RATES,
             "particle_data.alpha0_loop_rate",
             "Alpha 0 loop rate",
             "Alpha 0 loop frame rate, as a percent of one cycle's lifespan",
-            particle_data.alpha0_loop_rate
+            alpha0_loop_rate,
+            alpha0_loop_rate16
         ),
-        it!(
+        loop_rate!(
             G_ANIM_RATES,
             "particle_data.color1_loop_rate",
             "Colour 1 loop rate",
             "Colour 1 loop frame rate, as a percent of one cycle's lifespan",
-            particle_data.color1_loop_rate
+            color1_loop_rate,
+            color1_loop_rate16
         ),
-        it!(
+        loop_rate!(
             G_ANIM_RATES,
             "particle_data.alpha1_loop_rate",
             "Alpha 1 loop rate",
             "Alpha 1 loop frame rate, as a percent of one cycle's lifespan",
-            particle_data.alpha1_loop_rate
+            alpha1_loop_rate,
+            alpha1_loop_rate16
         ),
-        it!(
+        loop_rate!(
             G_ANIM_RATES,
             "particle_data.scale_loop_rate",
             "Scale loop rate",
             "Scale loop frame rate, as a percent of one cycle's lifespan",
-            particle_data.scale_loop_rate
+            scale_loop_rate,
+            scale_loop_rate16
         ),
     ]
 }
@@ -3118,8 +3173,8 @@ pub fn read_all(data: &EmitterData) -> Vec<Option<AttrValue>> {
     table().iter().map(|a| (a.get)(data)).collect()
 }
 
-/// Write one attribute by id. Unknown ids are reported rather than ignored: an id that no longer
-/// resolves means a project is carrying an edit that will silently not ship.
+/// Write one attribute by id. Returns false for an unknown id, and for a setting this emitter's
+/// version has no place for: either way the edit would silently not ship, so the caller says so.
 pub fn write(data: &mut EmitterData, id: &str, value: AttrValue) -> bool {
     // A key count names how many slots of an eight-slot table are live; more than eight makes
     // the game read the fields after the table as keyframes.
@@ -3129,11 +3184,14 @@ pub fn write(data: &mut EmitterData, id: &str, value: AttrValue) -> bool {
         value
     };
     match index_of(id) {
-        Some(i) => {
+        // A setting of a block this emitter's version does not have is not written: there is
+        // nowhere to put it.
+        Some(i) if (table()[i].get)(data).is_some() => {
             (table()[i].set)(data, value);
             true
         }
-        None => false,
+        None if raw::is_raw(id) => raw::write(data, id, value),
+        _ => false,
     }
 }
 

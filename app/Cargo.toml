@@ -3,6 +3,7 @@ name = "effect_editor"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+description = "Make and edit Smash Ultimate effect files (.eff) and other games' particle files (.ptcl)"
 publish = false
 
 [[bin]]
@@ -10,3 +11,24 @@ name = "effect-editor"
 path = "src/main.rs"
 
 [dependencies]
+eff_editor.workspace = true
+eff_edit.workspace = true
+eff_preview.workspace = true
+eff_ui.workspace = true
+eframe.workspace = true
+egui.workspace = true
+egui-wgpu.workspace = true
+wgpu.workspace = true
+rfd.workspace = true
+dirs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+eframe = { version = "0.37.0", default-features = false, features = ["wayland", "x11", "wgpu", "default_fonts", "clipboard", "links"] }
+
+[dev-dependencies]
+egui_kittest.workspace = true
+tempfile.workspace = true
+pollster.workspace = true

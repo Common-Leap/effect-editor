@@ -5,6 +5,8 @@ use std::path::PathBuf;
 use eff_edit::container::Container;
 use eff_editor::{EditorApp, Host};
 
+mod cli;
+
 /// File pickers on the desktop.
 struct Desktop;
 
@@ -114,7 +116,35 @@ fn main() -> anyhow::Result<()> {
     if std::env::var_os("WGPU_BACKEND").is_none() {
         std::env::set_var("WGPU_BACKEND", "vulkan");
     }
-    let open: Option<PathBuf> = std::env::args_os().nth(1).map(PathBuf::from);
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.first().map(String::as_str) {
+        Some("--check") => {
+            let files = &args[1..];
+            if files.is_empty() {
+                anyhow::bail!("usage: --check FILE...");
+            }
+            let mut failed = 0;
+            for file in files {
+                if let Err(e) = cli::check(std::path::Path::new(file)) {
+                    eprintln!("{file}: {e:#}");
+                    failed += 1;
+                }
+            }
+            if failed > 0 {
+                anyhow::bail!("{failed} of {} files failed", files.len());
+            }
+            return Ok(());
+        }
+        Some("--render") => return cli::render(&args[1..]),
+        Some("--help") | Some("-h") => {
+            println!(
+                "effect-editor [FILE]\n  --check FILE...\n  --render FILE EFFECT FRAME OUT.png [WIDTH HEIGHT]"
+            );
+            return Ok(());
+        }
+        _ => {}
+    }
+    let open: Option<PathBuf> = args.first().map(PathBuf::from);
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_app_id("effect-editor")

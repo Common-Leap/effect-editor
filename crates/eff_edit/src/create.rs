@@ -280,6 +280,7 @@ pub fn effect_set(version: u16, name: &str) -> EmitterSet {
     let at = |v: u16| (version >= v).then_some(0);
     EmitterSet {
         name: name.to_string(),
+        extra: Default::default(),
         unknown1: at(0x16),
         unknown2: at(0x16),
         unknown3: at(0x24),

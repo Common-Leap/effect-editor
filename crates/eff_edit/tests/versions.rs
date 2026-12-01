@@ -1,7 +1,7 @@
 //! Every vfx version the format reader knows: a file made at that version takes new effects and
 //! parts, writes them, and reads every setting back as written.
 //!
-//! The reader changes layout at versions 22, 36, 37, 41 and 50 (see `effect_library`'s
+//! The reader changes layout at versions 22, 36, 37, 41, 50 and 52 (see `effect_library`'s
 //! `version_check` gates); these cover each side of every change. Smash Ultimate ships 22. Shaders
 //! are built for Smash's layout only, so new parts at other versions are written without one and
 //! the build says so.
@@ -12,7 +12,7 @@ use eff_edit::edits::{
     AuthoredEdit, EffMod, EmitterFieldEdits, EmitterRoster, EmitterSlot, NewEffect, NewPart,
 };
 
-const VERSIONS: &[u16] = &[20, 21, 22, 23, 35, 36, 37, 40, 41, 49, 50, 51];
+const VERSIONS: &[u16] = &[20, 21, 22, 23, 35, 36, 37, 40, 41, 49, 50, 51, 52, 53];
 
 fn made(version: u16, container: Container) -> (Vec<u8>, EffMod) {
     let ptcl = container::blank_ptcl(version, container::SMASH_GRAPHICS_API_VERSION);

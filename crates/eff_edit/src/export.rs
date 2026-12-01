@@ -1298,6 +1298,15 @@ fn compact_shader_containers(carrier: &mut effect_library::NamcoEffectFile) -> R
     let Some(ptcl) = carrier.ptcl_file.as_mut() else {
         return Ok(());
     };
+    // The later versions' shader section (a chain of graphics and compute containers with their
+    // reflection) is written back as the file held it, so its programs keep their numbers.
+    if ptcl
+        .shader_info
+        .as_ref()
+        .is_some_and(|s| s.nested.is_some())
+    {
+        return Ok(());
+    }
     let mut used_standard: std::collections::BTreeSet<i32> = std::collections::BTreeSet::new();
     let mut used_compute: std::collections::BTreeSet<i32> = std::collections::BTreeSet::new();
     for set in &ptcl.emitter_list.emitter_sets {
@@ -1435,6 +1444,11 @@ fn verify_shader_indices_resolve(
         .ptcl_file
         .as_ref()
         .and_then(|ptcl| ptcl.shader_info.as_ref());
+    // The later versions (Tears of the Kingdom, Wonder) address the game's resident shaders past
+    // the file's own: a part with no program in the file, or past its count, is how they ship.
+    if shader.is_some_and(|s| s.nested.is_some()) {
+        return Ok(());
+    }
     let count = |binary: Option<&Vec<u8>>| match binary {
         Some(bnsh) => effect_library::bnsh::BnshFile::read(bnsh)
             .map(|file| file.variations.len())
@@ -1595,6 +1609,7 @@ fn rebuild_eff_bytes_filtered(
 ) -> Result<(Vec<u8>, Vec<String>)> {
     let mut namco = effect_library::NamcoEffectFile::load(src_bytes)
         .context("effect_library failed to parse the source .eff")?;
+    keep_foreign_model_pools(&mut namco);
     let destination_is_fighter = eff
         .source_rel
         .to_ascii_lowercase()
@@ -1738,6 +1753,19 @@ fn rebuild_eff_bytes_filtered(
     }
     let bytes = crate::rebuild::keep_pool_slack(save_keeping_source(src_bytes, &mut namco)?);
     Ok((refuse_invalid(bytes, "eff export")?, warnings))
+}
+
+/// Other games' model pools are written back as they are: `effect_library` re-encodes Smash's
+/// BFRES layout and cannot re-encode theirs (Breath of the Wild's, Tears of the Kingdom's,
+/// Wonder's). Nothing here edits their models, so their own bytes are the right ones.
+fn keep_foreign_model_pools(file: &mut effect_library::NamcoEffectFile) {
+    if let Some(ptcl) = file.ptcl_file.as_mut() {
+        if ptcl.vfx_version != eff_attrs::SSBU_VFX_VERSION {
+            if let Some(info) = ptcl.primitive_info.as_mut() {
+                info.preserve_binary_data = true;
+            }
+        }
+    }
 }
 
 /// Refuse to hand the game a file that breaks an invariant every game file keeps.

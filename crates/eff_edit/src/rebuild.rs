@@ -312,6 +312,7 @@ pub fn fresh_parts(
                 section_offset: 0,
                 compute_section_offset: None,
                 variations: Vec::new(),
+                nested: None,
             });
         info.binary_data = Some(container.write());
     }

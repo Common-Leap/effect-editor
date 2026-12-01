@@ -278,6 +278,33 @@ fn check_ptcl(ptcl: &[u8], out: &mut Vec<String>) -> Sets {
                     pool_models = bfres_model_count(ptcl.get(start..end).unwrap_or_default());
                 }
             }
+            // vfx 51 and later: an empty GRSN over a chain of blocks, the archives in GRSR
+            // (graphics) and GRSC (compute).
+            b"GRSN" if section.size == 0 && section.child != NONE => {
+                let mut child = at + section.child as usize;
+                loop {
+                    let Some(block) = data.section(child) else {
+                        out.push("a shader block is cut short".into());
+                        break;
+                    };
+                    if matches!(&block.magic, b"GRSR" | b"GRSC")
+                        && block.binary != NONE
+                        && block.size > 0
+                    {
+                        let start = child + block.binary as usize;
+                        if !start.is_multiple_of(4096) {
+                            out.push(format!("the shader pool at {start:#x} is not 4096-aligned"));
+                        }
+                        if ptcl.get(start..start + 4) != Some(b"BNSH") {
+                            out.push("the shader pool is not a BNSH".into());
+                        }
+                    }
+                    if block.next == NONE {
+                        break;
+                    }
+                    child += block.next as usize;
+                }
+            }
             b"GRSN" if section.binary != NONE => {
                 let start = at + section.binary as usize;
                 if !start.is_multiple_of(4096) {
@@ -354,10 +381,26 @@ fn check_sets(data: &Bytes, at: usize, esta: &Section, sets: &mut Sets, out: &mu
         }
         let body = set_at + set.binary as usize;
         let name = data
-            .cstr(body + 16, 64)
+            .cstr(
+                body + 16,
+                if data.u16(10).unwrap_or(0) < 40 {
+                    64
+                } else {
+                    96
+                },
+            )
             .map(|(name, _)| name)
             .unwrap_or_default();
-        let declared = data.u32(body + 80).unwrap_or(0) as usize;
+        // 16 bytes, then the name: 64 bytes before vfx 40, 96 from it (Tears of the Kingdom,
+        // Wonder), then the count.
+        let name_len = if data.u16(10).unwrap_or(0) < 40 {
+            64
+        } else {
+            96
+        };
+        // From vfx 40 the count is the low half of its word; Wonder keeps a flag in the high.
+        let word = data.u32(body + 16 + name_len).unwrap_or(0);
+        let declared = if name_len == 96 { word & 0xFFFF } else { word } as usize;
         let mut counts = Counts::default();
         match (set.children, set.child) {
             (0, NONE) => {}
@@ -715,6 +758,12 @@ fn check_references(bytes: &[u8], sets: &Sets, out: &mut Vec<String>) {
             ptcl.emitter_list.emitter_sets.len(),
             sets.names.len()
         ));
+    }
+    // A bare particle file (no entry table: another game's `.ptcl`) is loaded beside its game's
+    // resident textures and models, and its parts name them freely: Breath of the Wild, Tears of
+    // the Kingdom and Wonder all do. Only Smash's own files must hold everything they name.
+    if Bytes(bytes).u16(8) == Some(0) {
+        return;
     }
     let textures: HashSet<u64> = sets.textures.iter().flatten().map(|(id, _)| *id).collect();
     let models: HashSet<u64> = sets.primitives.iter().flatten().copied().collect();

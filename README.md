@@ -55,10 +55,19 @@ tests that read the game's files skip and say so. The window tests (`crates/eff_
 and the preview tests render on the GPU; set `UPDATE_SNAPSHOTS=1` to write new reference
 pictures after an intended change.
 
+`EFF_SWITCH_EFFECTS` points `crates/eff_edit/tests/other_games.rs` at other games' particle
+files, one folder per game holding `.ptcl` files (Breath of the Wild at vfx 20; Odyssey, 3D World
+and Link's Awakening at 22; Tears of the Kingdom at 51; Wonder at 52). For every file, every part
+must write back to the game's own bytes; for a spread of files, every setting must change on its
+own and an edit through the export must leave every other part, texture, model and shader as it
+was.
+
 ## Format versions
 
 The reader and writer handle every vfx version `effect_library` knows: before 22, 22 (Smash
-Ultimate), 36, 37 to 40, 41 to 49 and 50 on, each with its own layout. A file of any of them
+Ultimate), 36, 37 to 40, 41 to 49, 50 and 51, and 52 (four more animation channels), each with
+its own layout. The format fixes for 20, 51 and 52 live on EffectLibraryRust's `newer-versions`
+branch, used through `[patch.crates-io]` until it is released. A file of any of them
 opens, edits, takes new effects and parts, and saves; the tests make and read back files at each
 side of every layout change. Shaders are built for Smash Ultimate's version only: a new part in a
 file of another version is written without one, and the build says so. The 3D view draws Smash

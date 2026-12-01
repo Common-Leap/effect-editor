@@ -103,22 +103,28 @@ fn leaves(v: &Value, path: String, out: &mut Vec<(String, Value)>) {
             }
         }
         Value::Number(_) | Value::Bool(_) => out.push((path, v.clone())),
-        Value::String(name) if choices(name).is_some() => out.push((path, v.clone())),
+        Value::String(name) if choices(&path, name).is_some() => out.push((path, v.clone())),
         Value::String(_) | Value::Null => {}
     }
 }
 
-/// The named values a string field of the serialized form takes, when it is one of the format's
-/// named enums (the texture wrap modes).
-fn choices(name: &str) -> Option<&'static [&'static str]> {
+/// How a part from vfx 41 is depth tested, by name. Tears of the Kingdom uses these two.
+pub const DEPTH_MODES: &[&str] = &["", "ATEST_ONLY"];
+
+/// The named values a string field of the serialized form at `path` takes, when it is one of the
+/// format's named enums (the texture wrap modes, the depth mode).
+fn choices(path: &str, name: &str) -> Option<&'static [&'static str]> {
+    if path.ends_with("DepthMode") {
+        return DEPTH_MODES.contains(&name).then_some(DEPTH_MODES);
+    }
     crate::WRAP_MODES
         .contains(&name)
         .then_some(crate::WRAP_MODES)
 }
 
-fn kind_of(v: &Value) -> RawKind {
+fn kind_of(path: &str, v: &Value) -> RawKind {
     match v {
-        Value::String(name) => RawKind::Choice(choices(name).unwrap_or(&[])),
+        Value::String(name) => RawKind::Choice(choices(path, name).unwrap_or(&[])),
         Value::Bool(_) => RawKind::Flag,
         Value::Number(n) if n.is_f64() => RawKind::Float,
         _ => RawKind::Int,
@@ -166,7 +172,11 @@ fn find(version: u16) -> Vec<RawField> {
             let lower = path.to_ascii_lowercase();
             !lower.contains("padding") && !lower.contains("reserved")
         })
+        // Only what the version's bytes hold: the library's struct has fields some versions do
+        // not store (Breath of the Wild's files have no `ChildInheritance.UnknownV40`).
+        .filter(|(path, value)| stored(&blank, version, path, value))
         .map(|(path, value)| {
+            let kind = kind_of(&path, &value);
             let (block, label) = match path.split_once('.') {
                 Some((block, rest)) => (block.to_string(), rest.to_string()),
                 None => ("Emitter".to_string(), path.clone()),
@@ -175,10 +185,38 @@ fn find(version: u16) -> Vec<RawField> {
                 id: format!("{PREFIX}{path}"),
                 block,
                 label,
-                kind: kind_of(&value),
+                kind,
             }
         })
         .collect()
+}
+
+/// Whether a field at `path` keeps a changed value through the bytes of vfx `version`.
+fn stored(blank: &EmitterData, version: u16, path: &str, value: &Value) -> bool {
+    let id = format!("{PREFIX}{path}");
+    let probe = match kind_of(path, value) {
+        RawKind::Flag => AttrValue::Int(1),
+        RawKind::Int => AttrValue::Int(5),
+        RawKind::Float => AttrValue::Float(0.625),
+        RawKind::Choice(names) if names.len() > 1 => AttrValue::Int(1),
+        RawKind::Choice(_) => return false,
+    };
+    let mut d = blank.clone();
+    if !write(&mut d, &id, probe) {
+        return false;
+    }
+    let Ok(bytes) = d.write(version) else {
+        return false;
+    };
+    let Ok(back) = EmitterData::read(&mut std::io::Cursor::new(&bytes), version) else {
+        return false;
+    };
+    let Ok(v) = serde_json::to_value(&back) else {
+        return false;
+    };
+    get(&v, &parse(path))
+        .and_then(|v| value_of(&id, v))
+        .is_some_and(|v| v.same(probe))
 }
 
 /// Whether `id` names a raw field.
@@ -186,9 +224,9 @@ pub fn is_raw(id: &str) -> bool {
     id.starts_with(PREFIX)
 }
 
-fn value_of(v: &Value) -> Option<AttrValue> {
+fn value_of(path: &str, v: &Value) -> Option<AttrValue> {
     match v {
-        Value::String(name) => choices(name)
+        Value::String(name) => choices(path, name)
             .and_then(|names| names.iter().position(|n| n == name))
             .map(|at| AttrValue::Int(at as i64)),
         Value::Bool(b) => Some(AttrValue::Int(*b as i64)),
@@ -210,7 +248,7 @@ pub fn read(data: &EmitterData, version: u16) -> BTreeMap<String, AttrValue> {
         .iter()
         .filter_map(|f| {
             let path = parse(&f.id[PREFIX.len()..]);
-            Some((f.id.clone(), value_of(get(&v, &path)?)?))
+            Some((f.id.clone(), value_of(&f.id, get(&v, &path)?)?))
         })
         .collect()
 }
@@ -238,7 +276,7 @@ pub fn write(data: &mut EmitterData, id: &str, value: AttrValue) -> bool {
         Value::Number(n) if n.is_u64() => Value::from(value.as_u64()),
         Value::Number(_) => Value::from(value.as_i64()),
         Value::String(name) => {
-            match choices(name).and_then(|n| n.get(value.as_i64().max(0) as usize)) {
+            match choices(id, name).and_then(|n| n.get(value.as_i64().max(0) as usize)) {
                 Some(new) => Value::String(new.to_string()),
                 None => return false,
             }
@@ -275,7 +313,7 @@ fn reparse(data: &EmitterData, v: Value) -> Option<EmitterData> {
 mod tests {
     use super::*;
 
-    const VERSIONS: [u16; 6] = [20, 22, 36, 37, 41, 50];
+    const VERSIONS: [u16; 7] = [20, 22, 36, 37, 41, 50, 52];
 
     /// The serialized form round trips: an emitter read back from it writes the same bytes.
     #[test]

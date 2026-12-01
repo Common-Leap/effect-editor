@@ -59,3 +59,8 @@ debug = "line-tables-only"
 
 [profile.test]
 debug = "line-tables-only"
+
+# The format library's fixes for the files of vfx 20, 51 and 52 (Breath of the Wild, Tears of the
+# Kingdom, Wonder), on EffectLibraryRust's `newer-versions` branch until it is released.
+[patch.crates-io]
+effect_library = { path = "../EffectLibraryRust/crate" }

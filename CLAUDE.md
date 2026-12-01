@@ -10,9 +10,9 @@
   (BOTW, Odyssey, 3D World, Link's Awakening, TOTK, Wonder). Backups and dumps are read-only.
 - Window tests render on the GPU headless (`crates/eff_editor/tests/ui.rs`); never open the app
   on the user's desktop to look at it.
-- The crates are shared with Visionary (`~/Workshop/Visionary`, branch `effect-libraries`, path
-  dependencies on this checkout). A change to a crate's public API needs Visionary to build and its
-  suite to pass too.
+- The crates are shared with Visionary, which takes them as git dependencies on a release tag of
+  `Common-Leap/effect-editor` (v0.1.0 and on). A change to a crate's public API needs Visionary to
+  build and its suite to pass too; release a new tag, then move Visionary's tag.
 - `eff_wgpu` (effect rendering) lives in its own repository; keep it lean and do not move editor
   concerns into it.
 - Commits carry code only; the user is the sole author (no AI trailers).

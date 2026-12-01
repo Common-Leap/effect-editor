@@ -72,6 +72,25 @@ fn keys(data: &mut EmitterData, table: &str, count_id: &str, keys: &[(f32, [f32;
     int(data, count_id, keys.len() as i64);
 }
 
+/// The picture a part of `preset` is drawn with.
+pub fn preset_pattern(preset: NewPart) -> eff_textures::Pattern {
+    match preset {
+        NewPart::Basic | NewPart::Glow => eff_textures::Pattern::SoftDot,
+        NewPart::Sparks => eff_textures::Pattern::Streak,
+        NewPart::Smoke => eff_textures::Pattern::Puff,
+        NewPart::Ring => eff_textures::Pattern::Ring,
+    }
+}
+
+/// What a part of `preset` needs set to draw with its picture once the file has it: the texture
+/// in its first slot, and colour and opacity taken from the texture times the part's.
+pub fn textured_settings() -> [(&'static str, AttrValue); 2] {
+    [
+        ("combiner.color_combiner_process", AttrValue::Int(1)),
+        ("combiner.alpha_combiner_process", AttrValue::Int(0)),
+    ]
+}
+
 /// The settings of a new part of `preset`, in the layout of vfx `version`.
 pub fn part_data(version: u16, preset: NewPart) -> EmitterData {
     MISSING.with(|m| m.borrow_mut().clear());

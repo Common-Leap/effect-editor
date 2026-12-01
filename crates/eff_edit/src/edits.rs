@@ -59,10 +59,15 @@ pub struct EffMod {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NewTexture {
     pub texture_name: String,
-    /// The PNG, read each time the file is written, like a replaced texture's.
+    /// The PNG, read each time the file is written, like a replaced texture's. Empty for a
+    /// drawn pattern.
+    #[serde(default)]
     pub png_path: String,
     #[serde(default)]
     pub format: eff_textures::NewFormat,
+    /// A picture drawn by `eff_textures` instead of read from `png_path`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern: Option<eff_textures::Pattern>,
 }
 
 /// An effect made in the editor rather than copied from one.

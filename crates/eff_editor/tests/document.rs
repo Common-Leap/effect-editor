@@ -59,12 +59,14 @@ fn settings_edit_reset_undo_and_redo() {
     let set = doc.add_effect("e", NewPart::Basic).unwrap();
     let at = PartRef { set, part: 0 };
     let rate = doc.attr(at, "emission.rate").unwrap().as_f32();
+    // A new part starts with its picture's settings recorded.
+    let dressed = doc.edited_count(at);
     doc.set_attr(at, "emission.rate", AttrValue::Float(rate + 4.0))
         .unwrap();
     built(&mut doc);
     assert_eq!(doc.attr(at, "emission.rate").unwrap().as_f32(), rate + 4.0);
     assert!(doc.is_edited(at, "emission.rate"));
-    assert_eq!(doc.edited_count(at), 1);
+    assert_eq!(doc.edited_count(at), dressed + 1);
     doc.undo();
     built(&mut doc);
     assert_eq!(doc.attr(at, "emission.rate").unwrap().as_f32(), rate);
@@ -75,10 +77,7 @@ fn settings_edit_reset_undo_and_redo() {
     built(&mut doc);
     assert_eq!(doc.attr(at, "emission.rate").unwrap().as_f32(), rate);
     assert!(!doc.is_edited(at, "emission.rate"));
-    assert!(
-        doc.edits().authored.is_empty(),
-        "an emptied record is dropped"
-    );
+    assert_eq!(doc.edited_count(at), dressed);
     // Undo after reset brings the edit back; a new edit drops the redo.
     doc.undo();
     assert!(doc.can_redo());
@@ -458,4 +457,36 @@ fn a_multi_part_effects_start_frames_and_bones_change() {
         .unwrap()
         .clone();
     assert_eq!(back.variants[0].start_frame, was);
+}
+
+#[test]
+fn a_new_part_is_drawn_with_its_presets_picture() {
+    let mut doc = Document::new_file(Container::Eff);
+    let set = doc.add_effect("e", NewPart::Glow).unwrap();
+    let sparks = doc.add_part(set, NewPart::Sparks, None).unwrap();
+    let more = doc.add_part(set, NewPart::Glow, None).unwrap();
+    built(&mut doc);
+    let names: Vec<&str> = doc
+        .view()
+        .ptcl
+        .bntx_textures
+        .iter()
+        .map(|t| t.tex_name.as_str())
+        .collect();
+    assert_eq!(names.len(), 2, "one texture per pattern, shared: {names:?}");
+    let id = |name: &str| {
+        doc.view()
+            .ptcl
+            .bntx_textures
+            .iter()
+            .find(|t| t.tex_name == name)
+            .unwrap()
+            .id
+            .unwrap()
+    };
+    let slot = |at: PartRef| doc.attr(at, "sampler0.texture_id").unwrap().as_u64();
+    assert_eq!(slot(PartRef { set, part: 0 }), id("eed_soft_dot"));
+    assert_eq!(slot(more), id("eed_soft_dot"));
+    assert_eq!(slot(sparks), id("eed_streak"));
+    assert!(doc.built().problems.is_empty() && doc.built().warnings.is_empty());
 }

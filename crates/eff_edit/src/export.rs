@@ -576,12 +576,15 @@ fn apply_new_textures(
         if names.contains(&new.texture_name) {
             continue;
         }
-        let png = std::fs::read(&new.png_path).with_context(|| {
-            format!(
-                "new texture '{}': cannot read {}",
-                new.texture_name, new.png_path
-            )
-        })?;
+        let png = match new.pattern {
+            Some(pattern) => pattern.png(),
+            None => std::fs::read(&new.png_path).with_context(|| {
+                format!(
+                    "new texture '{}': cannot read {}",
+                    new.texture_name, new.png_path
+                )
+            })?,
+        };
         let pool = eff_textures::new_texture(
             info.binary_data.as_deref(),
             &names,

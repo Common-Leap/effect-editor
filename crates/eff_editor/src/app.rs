@@ -694,16 +694,19 @@ impl EditorApp {
                 );
                 ui.scope_builder(egui::UiBuilder::new().max_rect(corner), |ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if eff_ui::icon_button(ui, icons::ARROWS_OUT, "Look from the front (F)")
+                        if eff_ui::IconButton::new(icons::ARROWS_OUT, "Look from the front (F)")
+                            .colour(egui::Color32::from_gray(225))
+                            .show(ui)
                             .clicked()
                         {
                             self.viewport.reset_camera();
                         }
-                        if eff_ui::icon_button(
-                            ui,
+                        if eff_ui::IconButton::new(
                             icons::ARROW_CLOCKWISE,
                             "Play from the start with new particles",
                         )
+                        .colour(egui::Color32::from_gray(225))
+                        .show(ui)
                         .clicked()
                         {
                             self.viewport.restart();

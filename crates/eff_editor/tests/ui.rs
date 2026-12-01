@@ -56,6 +56,11 @@ fn editor(dark: bool) -> (Harness<'static, EditorApp>, Scripted) {
     app.viewport.playing = false;
     let harness = Harness::builder()
         .with_size(egui::vec2(1440.0, 900.0))
+        .with_theme(if dark {
+            egui::Theme::Dark
+        } else {
+            egui::Theme::Light
+        })
         .with_context_setup(move |ctx| {
             let theme = if dark {
                 eff_ui::Theme::dark()
@@ -336,12 +341,13 @@ fn a_new_effect_gets_a_texture_from_a_picture() {
     let Selection::Part(at) = h.state().selection.clone() else {
         panic!()
     };
-    // The Textures tab of a file with none offers to add a picture.
+    // A new effect's part is drawn with its preset's picture; another picture goes in from the
+    // Textures tab.
     h.get_all_by_label("Textures").next().unwrap().click();
     h.run();
-    h.get_by_label("No textures");
+    h.get_by_label("eed_soft_dot");
     host.answer(png.clone());
-    h.get_by_label("Add a picture").click();
+    h.get_by_label("Add a picture as a texture").click();
     h.run();
     h.get_by_label("Stored as");
     h.get_by_label("Add").click();
@@ -349,7 +355,14 @@ fn a_new_effect_gets_a_texture_from_a_picture() {
     assert_eq!(h.state().selection, Selection::Texture("spark".into()));
     h.snapshot("new_texture");
     let doc = h.state_mut().doc.as_mut().unwrap();
-    assert_eq!(doc.view().ptcl.bntx_textures[0].width, 32);
+    let spark = doc
+        .view()
+        .ptcl
+        .bntx_textures
+        .iter()
+        .find(|t| t.tex_name == "spark")
+        .unwrap();
+    assert_eq!(spark.width, 32);
     doc.set_part_texture(at, 0, Some("spark")).unwrap();
     doc.set_attr(
         at,
@@ -375,4 +388,39 @@ fn a_new_effect_gets_a_texture_from_a_picture() {
     h.state_mut().viewport.frame = 12.0;
     settle(&mut h);
     h.snapshot("textured_effect");
+}
+
+#[test]
+fn a_file_without_textures_offers_to_add_a_picture() {
+    let (mut h, host) = editor(true);
+    h.run();
+    h.get_by_label_contains("New particle file").click();
+    h.run();
+    h.get_by_label("Cancel").click();
+    h.run();
+    h.get_all_by_label("Textures").next().unwrap().click();
+    h.run();
+    h.get_by_label("No textures");
+    let dir = tempfile::tempdir().unwrap();
+    let png = dir.path().join("flat.png");
+    image::RgbaImage::from_pixel(8, 8, image::Rgba([255, 0, 0, 255]))
+        .save(&png)
+        .unwrap();
+    host.answer(png);
+    h.get_by_label("Add a picture").click();
+    h.run();
+    h.get_by_label("Add").click();
+    settle(&mut h);
+    assert_eq!(
+        h.state()
+            .doc
+            .as_ref()
+            .unwrap()
+            .view()
+            .ptcl
+            .bntx_textures
+            .len(),
+        1
+    );
+    assert_eq!(h.state().selection, Selection::Texture("flat".into()));
 }

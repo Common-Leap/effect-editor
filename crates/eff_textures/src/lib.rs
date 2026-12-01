@@ -771,6 +771,72 @@ impl NewFormat {
     }
 }
 
+/// A picture drawn here rather than read from a file, for parts made from nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Pattern {
+    /// A white disc fading out to its edge.
+    SoftDot,
+    /// A short bright line fading out to both ends and its sides.
+    Streak,
+    /// A lumpy cloud fading out to its edge.
+    Puff,
+    /// A thin bright ring.
+    Ring,
+}
+
+impl Pattern {
+    /// The texture name a file keeps this pattern under.
+    pub fn texture_name(self) -> &'static str {
+        match self {
+            Pattern::SoftDot => "eed_soft_dot",
+            Pattern::Streak => "eed_streak",
+            Pattern::Puff => "eed_puff",
+            Pattern::Ring => "eed_ring",
+        }
+    }
+
+    /// The pattern as a 64x64 PNG: white, with the shape in its opacity.
+    pub fn png(self) -> Vec<u8> {
+        const SIZE: u32 = 64;
+        let image = image::RgbaImage::from_fn(SIZE, SIZE, |x, y| {
+            let c = (SIZE as f32 - 1.0) / 2.0;
+            let (u, v) = ((x as f32 - c) / c, (y as f32 - c) / c);
+            let r = (u * u + v * v).sqrt();
+            let a = match self {
+                Pattern::SoftDot => (1.0 - r).clamp(0.0, 1.0).powf(1.6),
+                Pattern::Streak => {
+                    let along = (1.0 - v.abs()).clamp(0.0, 1.0);
+                    let across = (1.0 - (u.abs() * 5.0)).clamp(0.0, 1.0);
+                    along * across * across
+                }
+                Pattern::Puff => {
+                    // Lumps from a few fixed bumps, so the picture is the same every time.
+                    let lumps = [
+                        (0.3, 0.2, 0.45),
+                        (-0.35, 0.1, 0.4),
+                        (0.0, -0.3, 0.45),
+                        (0.1, 0.35, 0.35),
+                    ];
+                    let mut d: f32 = 0.0;
+                    for (bx, by, br) in lumps {
+                        let q = ((u - bx).powi(2) + (v - by).powi(2)).sqrt() / br;
+                        d = d.max((1.0 - q).clamp(0.0, 1.0));
+                    }
+                    (d * (1.0 - r).clamp(0.0, 1.0)).powf(0.8)
+                }
+                Pattern::Ring => (1.0 - ((r - 0.8).abs() * 8.0)).clamp(0.0, 1.0),
+            };
+            image::Rgba([255, 255, 255, (a * 255.0).round() as u8])
+        });
+        let mut out = Cursor::new(Vec::new());
+        image
+            .write_to(&mut out, image::ImageFormat::Png)
+            .expect("a picture in memory encodes");
+        out.into_inner()
+    }
+}
+
 /// A new texture named `new_name` from `png`, stored as `format`, added to `pool` (or making the
 /// pool, for a file that has none yet). Its size is the picture's; a compressed one is padded to
 /// whole 4x4 blocks by the encoder.

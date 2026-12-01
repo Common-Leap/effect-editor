@@ -273,6 +273,7 @@ fn a_texture_made_from_a_picture_is_sampled_by_a_new_part() {
             texture_name: "my_disc".into(),
             png_path: png.to_string_lossy().into_owned(),
             format,
+            pattern: None,
         });
         eff.authored.push(AuthoredEdit {
             set_name: "P_Disc".into(),

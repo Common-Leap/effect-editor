@@ -48,6 +48,21 @@ pub struct EffMod {
     /// table, the entry that plays it). Their parts are a roster's slots like any other's.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub created: Vec<NewEffect>,
+    /// Textures made from a picture of the user's in a format of their choosing, rather than
+    /// shaped like one of the file's ([`TextureAddition`]): a file made from nothing has none to
+    /// copy.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub textures_new: Vec<NewTexture>,
+}
+
+/// A texture made from a picture, in a format the user picked.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NewTexture {
+    pub texture_name: String,
+    /// The PNG, read each time the file is written, like a replaced texture's.
+    pub png_path: String,
+    #[serde(default)]
+    pub format: eff_textures::NewFormat,
 }
 
 /// An effect made in the editor rather than copied from one.
@@ -134,6 +149,7 @@ impl EffMod {
     pub fn is_empty(&self) -> bool {
         self.authored.is_empty()
             && self.created.is_empty()
+            && self.textures_new.is_empty()
             && self.transplants.is_empty()
             && self.textures.is_empty()
             && self.textures_added.is_empty()

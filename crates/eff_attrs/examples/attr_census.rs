@@ -92,6 +92,15 @@ fn main() {
             continue;
         }
         let text = match *v {
+            eff_attrs::AttrValue::Float(x) if x == std::f32::consts::PI => {
+                "AttrValue::Float(std::f32::consts::PI)".to_string()
+            }
+            eff_attrs::AttrValue::Float(x) if x == std::f32::consts::TAU => {
+                "AttrValue::Float(std::f32::consts::TAU)".to_string()
+            }
+            eff_attrs::AttrValue::Float(x) if x == std::f32::consts::FRAC_PI_2 => {
+                "AttrValue::Float(std::f32::consts::FRAC_PI_2)".to_string()
+            }
             eff_attrs::AttrValue::Float(x) if x != 0.0 => format!("AttrValue::Float({x:?})"),
             eff_attrs::AttrValue::Int(x) if x != 0 => format!("AttrValue::Int({x})"),
             eff_attrs::AttrValue::UInt(x) if x != 0 => format!("AttrValue::UInt({x})"),

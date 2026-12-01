@@ -1055,6 +1055,59 @@ impl Document {
         })
     }
 
+    // ---- Entries ----
+
+    /// Change when part `variant` of multi-part effect `entry` starts, and the bone it hangs
+    /// off (empty for the effect's own).
+    pub fn set_variant(
+        &mut self,
+        entry: &str,
+        variant: usize,
+        start_frame: u16,
+        bone: &str,
+    ) -> Result<()> {
+        let view = self.view();
+        let info = view
+            .entries
+            .iter()
+            .find(|e| e.name == entry)
+            .ok_or_else(|| anyhow!("no effect called '{entry}'"))?;
+        if variant >= info.variants.len() {
+            bail!("'{entry}' has no part {}", variant + 1);
+        }
+        if bone.len() > 63 || !bone.is_ascii() {
+            bail!("bone names are plain text, up to 63 characters");
+        }
+        let mut variants: Vec<eff_edit::edits::VariantEdit> = info
+            .variants
+            .iter()
+            .map(|v| eff_edit::edits::VariantEdit {
+                start_frame: v.start_frame,
+                set_name: v
+                    .set_idx
+                    .and_then(|s| view.ptcl.emitter_sets.get(s))
+                    .map(|s| s.name.clone())
+                    .unwrap_or_default(),
+                bone: v.bone.clone(),
+            })
+            .collect();
+        variants[variant].start_frame = start_frame;
+        variants[variant].bone = bone.to_string();
+        let entry = entry.to_string();
+        self.edit(|edits, _| {
+            match edits.entry_edits.iter_mut().find(|e| e.entry_name == entry) {
+                Some(edit) => edit.variants = Some(variants),
+                None => edits.entry_edits.push(eff_edit::edits::EntryEdit {
+                    entry_name: entry.clone(),
+                    emitter_set: None,
+                    variants: Some(variants),
+                    model: None,
+                }),
+            }
+            Ok(())
+        })
+    }
+
     // ---- Textures ----
 
     /// Put the picture in `png` in place of texture `name`, in that texture's format and size.
@@ -1095,6 +1148,42 @@ impl Document {
                     .map(|p| p.to_string_lossy().into_owned())
                     .unwrap_or_default(),
                 raw: false,
+            });
+            Ok(())
+        })
+    }
+
+    /// Add a texture named `name` made from the picture in `png`, stored as `format`. Works in a
+    /// file with no textures yet.
+    pub fn add_new_texture(
+        &mut self,
+        name: &str,
+        png: &Path,
+        format: eff_textures::NewFormat,
+    ) -> Result<()> {
+        let name = name.trim().to_string();
+        if name.is_empty() || name.len() > 63 || !name.is_ascii() {
+            bail!("texture names are plain text, 1 to 63 characters");
+        }
+        if self
+            .view()
+            .ptcl
+            .bntx_textures
+            .iter()
+            .any(|t| t.tex_name == name)
+        {
+            bail!("the file already has a texture called '{name}'");
+        }
+        // Read it now, so a picture that cannot be used is refused here rather than at the build.
+        let bytes = std::fs::read(png).with_context(|| format!("reading {}", png.display()))?;
+        eff_textures::decode_png_rgba(&bytes, Some(4))
+            .with_context(|| format!("{} is not a PNG this can read", png.display()))?;
+        let png = png.to_string_lossy().into_owned();
+        self.edit(|edits, _| {
+            edits.textures_new.push(eff_edit::edits::NewTexture {
+                texture_name: name.clone(),
+                png_path: png,
+                format,
             });
             Ok(())
         })

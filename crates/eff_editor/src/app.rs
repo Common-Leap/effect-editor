@@ -58,10 +58,12 @@ pub(crate) enum Dialog {
         name: String,
         error: Option<String>,
     },
+    /// A new texture: shaped like `template`, or (with none) made from `png` in `format`.
     NewTexture {
-        template: String,
+        template: Option<String>,
         name: String,
         png: Option<PathBuf>,
+        format: eff_textures::NewFormat,
         error: Option<String>,
     },
     /// The open file has unsaved edits; `then` runs if they are saved or dropped.
@@ -876,6 +878,7 @@ impl EditorApp {
                 template,
                 mut name,
                 mut png,
+                mut format,
                 mut error,
             } => {
                 let mut result = None;
@@ -884,28 +887,57 @@ impl EditorApp {
                     eff_ui::PropertyGrid::new("new texture").show(ui, |grid| {
                         grid.row("Name")
                             .show(|ui| eff_ui::text_field(ui, &mut name));
-                        grid.row("Shaped like")
-                            .hover("The new texture takes this one's size and format")
-                            .show(|ui| ui.label(&template));
+                        if let Some(template) = &template {
+                            grid.row("Shaped like")
+                                .hover("The new texture takes this one's size and format")
+                                .show(|ui| ui.label(template));
+                        }
                         grid.row("Picture")
-                            .hover("Without a picture the new texture is a copy")
+                            .hover(if template.is_some() {
+                                "Without a picture the new texture is a copy"
+                            } else {
+                                "A PNG; the texture takes its size"
+                            })
                             .show(|ui| {
                                 let label = png
                                     .as_ref()
                                     .and_then(|p| p.file_name())
                                     .map(|n| n.to_string_lossy().into_owned())
-                                    .unwrap_or_else(|| "Copy".into());
+                                    .unwrap_or_else(|| {
+                                        if template.is_some() {
+                                            "Copy"
+                                        } else {
+                                            "Pick a PNG"
+                                        }
+                                        .into()
+                                    });
                                 if ui.button(label).clicked() {
                                     pick = true;
                                 }
                             });
+                        if template.is_none() {
+                            grid.row("Stored as").show(|ui| {
+                                let mut at = eff_textures::NewFormat::ALL
+                                    .iter()
+                                    .position(|f| *f == format)
+                                    .unwrap_or(0);
+                                let names: Vec<&str> = eff_textures::NewFormat::ALL
+                                    .iter()
+                                    .map(|f| f.label())
+                                    .collect();
+                                if eff_ui::choice(ui, "texture format", &mut at, &names).changed() {
+                                    format = eff_textures::NewFormat::ALL[at];
+                                }
+                            });
+                        }
                     });
                     if let Some(error) = &error {
                         ui.colored_label(eff_ui::theme::current(ui.ctx()).error, error);
                     }
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
-                        if eff_ui::primary_button(ui, "Add").clicked() {
+                        let ready = template.is_some() || png.is_some();
+                        if ready && eff_ui::primary_button(ui, "Add").clicked() {
                             result = Some(true);
                         }
                         if eff_ui::button(ui, "Cancel").clicked() {
@@ -920,29 +952,37 @@ impl EditorApp {
                 }
                 match result {
                     Some(false) => None,
-                    Some(true) => match self
-                        .doc
-                        .as_mut()
-                        .map(|d| d.add_texture(&name, &template, png.as_deref()))
-                    {
-                        Some(Err(e)) => {
-                            error = Some(format!("{e:#}"));
-                            Some(Dialog::NewTexture {
-                                template,
-                                name,
-                                png,
-                                error,
-                            })
+                    Some(true) => {
+                        let doc = self.doc.as_mut().expect("a dialog over a document");
+                        let added = match (&template, &png) {
+                            (Some(template), png) => {
+                                doc.add_texture(&name, template, png.as_deref())
+                            }
+                            (None, Some(png)) => doc.add_new_texture(&name, png, format),
+                            (None, None) => Err(anyhow::anyhow!("pick a picture first")),
+                        };
+                        match added {
+                            Err(e) => {
+                                error = Some(format!("{e:#}"));
+                                Some(Dialog::NewTexture {
+                                    template,
+                                    name,
+                                    png,
+                                    format,
+                                    error,
+                                })
+                            }
+                            Ok(()) => {
+                                self.selection = Selection::Texture(name.trim().to_string());
+                                None
+                            }
                         }
-                        _ => {
-                            self.selection = Selection::Texture(name);
-                            None
-                        }
-                    },
+                    }
                     None => Some(Dialog::NewTexture {
                         template,
                         name,
                         png,
+                        format,
                         error,
                     }),
                 }

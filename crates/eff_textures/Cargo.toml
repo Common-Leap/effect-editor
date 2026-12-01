@@ -8,6 +8,7 @@ publish = false
 
 [dependencies]
 anyhow.workspace = true
+serde.workspace = true
 effect_library.workspace = true
 bntx.workspace = true
 binrw.workspace = true

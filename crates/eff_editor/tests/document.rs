@@ -414,3 +414,48 @@ fn a_game_parts_section_bytes_are_recorded_against_the_file() {
     built(&mut doc);
     assert!(doc.set_section_data(None, made, 0, &[0; 4]).is_err());
 }
+
+#[test]
+fn a_multi_part_effects_start_frames_and_bones_change() {
+    let Some(path) = corpus_file("effect/fighter/mario/ef_mario.eff") else {
+        eprintln!("skipped: set EFF_CORPUS_ROOT to the folder holding effect/");
+        return;
+    };
+    let mut doc = Document::open(&path).unwrap();
+    let Some(entry) = doc
+        .view()
+        .entries
+        .iter()
+        .find(|e| !e.variants.is_empty())
+        .cloned()
+    else {
+        eprintln!("Mario has no multi-part effect");
+        return;
+    };
+    let was = entry.variants[0].start_frame;
+    doc.set_variant(&entry.name, 0, was + 7, "haver").unwrap();
+    built(&mut doc);
+    let now = doc
+        .view()
+        .entries
+        .iter()
+        .find(|e| e.name == entry.name)
+        .unwrap()
+        .clone();
+    assert_eq!(now.variants[0].start_frame, was + 7);
+    assert_eq!(now.variants[0].bone, "haver");
+    assert_eq!(now.variants.len(), entry.variants.len());
+    assert!(doc.built().problems.is_empty());
+    assert!(doc.set_variant(&entry.name, 99, 0, "").is_err());
+    assert!(doc.set_variant("no_such_effect", 0, 0, "").is_err());
+    doc.undo();
+    built(&mut doc);
+    let back = doc
+        .view()
+        .entries
+        .iter()
+        .find(|e| e.name == entry.name)
+        .unwrap()
+        .clone();
+    assert_eq!(back.variants[0].start_frame, was);
+}

@@ -49,6 +49,7 @@ fn effect(app: &mut EditorApp, ui: &mut egui::Ui, set_idx: usize) {
     heading(ui, icons::SPARKLE, &effect_label(view, set_idx));
     ui.add_space(8.0);
     let mut action = None;
+    let mut variant_edit: Option<(String, usize, u16, String)> = None;
     eff_ui::PropertyGrid::new(("effect", set_idx)).show(ui, |grid| {
         grid.row("Set")
             .hover("The emitter set: the file's own name for this effect's parts")
@@ -63,12 +64,34 @@ fn effect(app: &mut EditorApp, ui: &mut egui::Ui, set_idx: usize) {
                     .hover("Another name the game spawns it by")
                     .show(|ui| ui.label(&entry.name));
             }
-            for variant in entry.variants.iter().filter(|v| v.set_idx == Some(set_idx)) {
-                grid.row("Starts at")
+            for (n, variant) in entry
+                .variants
+                .iter()
+                .enumerate()
+                .filter(|(_, v)| v.set_idx == Some(set_idx))
+            {
+                let mut frame = variant.start_frame as i64;
+                let r = grid
+                    .row("Starts at")
                     .hover("Frames after the effect is spawned")
-                    .show(|ui| ui.label(format!("frame {}", variant.start_frame)));
-                if !variant.bone.is_empty() {
-                    grid.row("Bone").show(|ui| ui.label(&variant.bone));
+                    .show(|ui| {
+                        eff_ui::drag_i64(ui, &mut frame)
+                            .range(0..=65535)
+                            .suffix(" frames")
+                            .name("Starts at")
+                            .show()
+                    });
+                if r.inner.changed() {
+                    variant_edit =
+                        Some((entry.name.clone(), n, frame as u16, variant.bone.clone()));
+                }
+                let mut bone = variant.bone.clone();
+                let r = grid
+                    .row("Bone")
+                    .hover("The bone this part hangs off; empty for the effect's own")
+                    .show(|ui| eff_ui::text_field(ui, &mut bone));
+                if r.inner.lost_focus() && bone != variant.bone {
+                    variant_edit = Some((entry.name.clone(), n, variant.start_frame, bone));
                 }
             }
             if let Some(model) = &entry.model {
@@ -85,6 +108,16 @@ fn effect(app: &mut EditorApp, ui: &mut egui::Ui, set_idx: usize) {
             }
         }
     });
+    if let Some((entry, n, frame, bone)) = variant_edit {
+        if let Err(e) = app
+            .doc
+            .as_mut()
+            .expect("open")
+            .set_variant(&entry, n, frame, &bone)
+        {
+            app.toasts.error(format!("{e:#}"));
+        }
+    }
     if let Some(action) = action {
         crate::outline::run(app, action);
     }
@@ -669,6 +702,14 @@ fn raw_row(
                     let r = eff_ui::drag_i64(ui, &mut v).name(&field.label).show();
                     if r.changed() {
                         next = Some(AttrValue::Int(v));
+                    }
+                    r
+                }
+                eff_attrs::raw::RawKind::Choice(names) => {
+                    let mut at_ = value.as_i64().clamp(0, names.len() as i64 - 1) as usize;
+                    let r = eff_ui::choice(ui, field.id.as_str(), &mut at_, names);
+                    if r.changed() {
+                        next = Some(AttrValue::Int(at_ as i64));
                     }
                     r
                 }

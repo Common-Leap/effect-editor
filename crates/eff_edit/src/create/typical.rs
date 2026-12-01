@@ -13,8 +13,14 @@ pub(super) const TYPICAL: &[(&str, AttrValue)] = &[
     ("emission.emitter_dist_particles_max", AttrValue::Int(100)),
     ("shape_info.volume_tbl_index64", AttrValue::Int(4)),
     ("shape_info.volume_latitude_dir", AttrValue::Int(2)),
-    ("shape_info.sweep_longitude", AttrValue::Float(6.2831855)),
-    ("shape_info.sweep_latitude", AttrValue::Float(3.1415927)),
+    (
+        "shape_info.sweep_longitude",
+        AttrValue::Float(std::f32::consts::TAU),
+    ),
+    (
+        "shape_info.sweep_latitude",
+        AttrValue::Float(std::f32::consts::PI),
+    ),
     ("shape_info.caliber_ratio", AttrValue::Float(1.0)),
     ("shape_info.line_length", AttrValue::Float(1.0)),
     ("shape_info.volume_radius_x", AttrValue::Float(1.0)),

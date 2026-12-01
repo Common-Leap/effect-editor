@@ -315,3 +315,64 @@ fn a_part_of_a_game_file_shows_every_setting_group() {
     }
     h.snapshot("mario_part");
 }
+
+/// From nothing to a textured effect: a new file, a new effect, a picture added as a texture
+/// from the Textures tab, the part set to sample it, and the file saved and valid.
+#[test]
+fn a_new_effect_gets_a_texture_from_a_picture() {
+    let dir = tempfile::tempdir().unwrap();
+    let png = dir.path().join("spark.png");
+    let picture = image::RgbaImage::from_fn(32, 32, |x, y| {
+        let d = ((x as f32 - 15.5).powi(2) + (y as f32 - 15.5).powi(2)).sqrt() / 15.5;
+        image::Rgba([255, 220, 120, ((1.0 - d).clamp(0.0, 1.0) * 255.0) as u8])
+    });
+    picture.save(&png).unwrap();
+    let (mut h, host) = editor(true);
+    h.run();
+    h.get_by_label_contains("New effect file").click();
+    h.run();
+    h.get_by_label("Create").click();
+    settle(&mut h);
+    let Selection::Part(at) = h.state().selection.clone() else {
+        panic!()
+    };
+    // The Textures tab of a file with none offers to add a picture.
+    h.get_all_by_label("Textures").next().unwrap().click();
+    h.run();
+    h.get_by_label("No textures");
+    host.answer(png.clone());
+    h.get_by_label("Add a picture").click();
+    h.run();
+    h.get_by_label("Stored as");
+    h.get_by_label("Add").click();
+    settle(&mut h);
+    assert_eq!(h.state().selection, Selection::Texture("spark".into()));
+    h.snapshot("new_texture");
+    let doc = h.state_mut().doc.as_mut().unwrap();
+    assert_eq!(doc.view().ptcl.bntx_textures[0].width, 32);
+    doc.set_part_texture(at, 0, Some("spark")).unwrap();
+    doc.set_attr(
+        at,
+        "combiner.color_combiner_process",
+        eff_attrs::AttrValue::Int(1),
+    )
+    .unwrap();
+    settle(&mut h);
+    let doc = h.state_mut().doc.as_mut().unwrap();
+    assert!(
+        doc.built().problems.is_empty(),
+        "{:?}",
+        doc.built().problems
+    );
+    assert!(
+        doc.built().warnings.is_empty(),
+        "{:?}",
+        doc.built().warnings
+    );
+    let bytes = doc.file_bytes().unwrap();
+    assert!(eff_edit::validate::problems(&bytes).is_empty());
+    h.state_mut().selection = Selection::Part(at);
+    h.state_mut().viewport.frame = 12.0;
+    settle(&mut h);
+    h.snapshot("textured_effect");
+}

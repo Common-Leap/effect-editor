@@ -71,15 +71,21 @@ pub(crate) fn panel(app: &mut EditorApp, root: &mut egui::Ui) {
             ][tab];
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                let add_width = if app.outline_tab == OutlineTab::Effects {
-                    30.0
-                } else {
+                let add_width = if app.outline_tab == OutlineTab::Shaders {
                     0.0
+                } else {
+                    30.0
                 };
                 ui.scope(|ui| {
                     ui.set_max_width(ui.available_width() - add_width);
                     eff_ui::search_field(ui, &mut app.outline_query, "Search");
                 });
+                if app.outline_tab == OutlineTab::Textures
+                    && app.doc.is_some()
+                    && eff_ui::icon_button(ui, icons::PLUS, "Add a picture as a texture").clicked()
+                {
+                    crate::textures::new_from_picture(app);
+                }
                 if app.outline_tab == OutlineTab::Effects
                     && eff_ui::icon_button(ui, icons::PLUS, "New effect").clicked()
                 {

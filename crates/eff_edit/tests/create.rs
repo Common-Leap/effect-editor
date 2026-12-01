@@ -244,3 +244,93 @@ fn an_effect_made_in_a_game_file_keeps_the_rest_of_it() {
     assert!(new.emitters[0].data.shader_references.shader_index >= 0);
     assert_programs_translate(&after);
 }
+
+/// A soft white disc, the kind of picture a glow is drawn with.
+fn disc_png(size: u32) -> Vec<u8> {
+    let image = image::RgbaImage::from_fn(size, size, |x, y| {
+        let c = (size as f32 - 1.0) / 2.0;
+        let d = ((x as f32 - c).powi(2) + (y as f32 - c).powi(2)).sqrt() / c;
+        let a = ((1.0 - d).clamp(0.0, 1.0) * 255.0) as u8;
+        image::Rgba([255, 255, 255, a])
+    });
+    let mut out = std::io::Cursor::new(Vec::new());
+    image.write_to(&mut out, image::ImageFormat::Png).unwrap();
+    out.into_inner()
+}
+
+/// A texture made from a picture in a file that had none, sampled by a new part: the file gets
+/// a pool and a table, the part reads the texture by its id, and its shader is built to sample
+/// it.
+#[test]
+fn a_texture_made_from_a_picture_is_sampled_by_a_new_part() {
+    let dir = tempfile::tempdir().unwrap();
+    let png = dir.path().join("disc.png");
+    std::fs::write(&png, disc_png(64)).unwrap();
+    let source = container::blank(Container::Eff);
+    for format in eff_textures::NewFormat::ALL {
+        let mut eff = new_effect("disc", "P_Disc", &[("glow", NewPart::Glow, 0)]);
+        eff.textures_new.push(eff_edit::edits::NewTexture {
+            texture_name: "my_disc".into(),
+            png_path: png.to_string_lossy().into_owned(),
+            format,
+        });
+        eff.authored.push(AuthoredEdit {
+            set_name: "P_Disc".into(),
+            entry_name: "disc".into(),
+            set_idx: 0,
+            emitter_name: "glow".into(),
+            emitter_idx: 0,
+            fields: EmitterFieldEdits {
+                texture_name: Some("my_disc".into()),
+                attrs: [
+                    (
+                        "combiner.color_combiner_process".to_string(),
+                        eff_attrs::AttrValue::Int(1),
+                    ),
+                    (
+                        "combiner.alpha_combiner_process".to_string(),
+                        eff_attrs::AttrValue::Int(0),
+                    ),
+                ]
+                .into(),
+                ..Default::default()
+            },
+        });
+        let (bytes, warnings) =
+            eff_edit::export::rebuild_eff_bytes_reporting(&source, &eff, &|_| None).unwrap();
+        assert!(warnings.is_empty(), "{format:?}: {warnings:?}");
+        assert!(
+            eff_edit::validate::problems(&bytes).is_empty(),
+            "{:?}",
+            eff_edit::validate::problems(&bytes)
+        );
+        let file = effect_library::NamcoEffectFile::load(&bytes).unwrap();
+        let ptcl = file.ptcl_file.as_ref().unwrap();
+        let info = ptcl
+            .texture_info
+            .as_ref()
+            .expect("the file has textures now");
+        assert_eq!(info.descriptors.len(), 1);
+        assert_eq!(info.descriptors[0].name, "my_disc");
+        let part = &ptcl.emitter_list.emitter_sets[0].emitters[0].data;
+        assert_eq!(
+            part.sampler0.as_ref().unwrap().texture_id,
+            info.descriptors[0].id
+        );
+        assert_programs_translate(&file);
+        // The model reads the texture back at its size.
+        let view = eff_edit::model::load_effect_bytes(&bytes).unwrap();
+        assert_eq!(view.ptcl.bntx_textures[0].width, 64);
+        let picture = eff_textures::decode_preview(
+            view.texture_pool.as_ref().unwrap(),
+            0,
+            "my_disc",
+            eff_textures::Form::Raw,
+            None,
+        )
+        .unwrap();
+        let centre = picture.get_pixel(32, 32)[3];
+        let corner = picture.get_pixel(0, 0)[3];
+        assert!(centre > 200 && corner < 30, "{format:?}: {centre} {corner}");
+    }
+}

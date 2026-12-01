@@ -28,6 +28,8 @@ pub enum RawKind {
     Int,
     Float,
     Flag,
+    /// One of these names, stored as its place in the list.
+    Choice(&'static [&'static str]),
 }
 
 /// One field the named table does not cover.
@@ -101,12 +103,22 @@ fn leaves(v: &Value, path: String, out: &mut Vec<(String, Value)>) {
             }
         }
         Value::Number(_) | Value::Bool(_) => out.push((path, v.clone())),
+        Value::String(name) if choices(name).is_some() => out.push((path, v.clone())),
         Value::String(_) | Value::Null => {}
     }
 }
 
+/// The named values a string field of the serialized form takes, when it is one of the format's
+/// named enums (the texture wrap modes).
+fn choices(name: &str) -> Option<&'static [&'static str]> {
+    crate::WRAP_MODES
+        .contains(&name)
+        .then_some(crate::WRAP_MODES)
+}
+
 fn kind_of(v: &Value) -> RawKind {
     match v {
+        Value::String(name) => RawKind::Choice(choices(name).unwrap_or(&[])),
         Value::Bool(_) => RawKind::Flag,
         Value::Number(n) if n.is_f64() => RawKind::Float,
         _ => RawKind::Int,
@@ -176,6 +188,9 @@ pub fn is_raw(id: &str) -> bool {
 
 fn value_of(v: &Value) -> Option<AttrValue> {
     match v {
+        Value::String(name) => choices(name)
+            .and_then(|names| names.iter().position(|n| n == name))
+            .map(|at| AttrValue::Int(at as i64)),
         Value::Bool(b) => Some(AttrValue::Int(*b as i64)),
         Value::Number(n) => n
             .as_i64()
@@ -222,6 +237,12 @@ pub fn write(data: &mut EmitterData, id: &str, value: AttrValue) -> bool {
         },
         Value::Number(n) if n.is_u64() => Value::from(value.as_u64()),
         Value::Number(_) => Value::from(value.as_i64()),
+        Value::String(name) => {
+            match choices(name).and_then(|n| n.get(value.as_i64().max(0) as usize)) {
+                Some(new) => Value::String(new.to_string()),
+                None => return false,
+            }
+        }
         _ => return false,
     };
     *slot = new;
@@ -267,6 +288,7 @@ mod tests {
                     RawKind::Flag => AttrValue::Int((n % 2) as i64),
                     RawKind::Int => AttrValue::Int((n % 7) as i64),
                     RawKind::Float => AttrValue::Float(n as f32 * 0.25),
+                    RawKind::Choice(names) => AttrValue::Int((n % names.len()) as i64),
                 };
                 if !write(&mut d, &f.id, value) {
                     failed.push(format!("{version} {}", f.id));
@@ -314,6 +336,7 @@ mod tests {
                     RawKind::Flag => AttrValue::Int(1),
                     RawKind::Int => AttrValue::Int(3),
                     RawKind::Float => AttrValue::Float(0.75),
+                    RawKind::Choice(names) => AttrValue::Int(names.len() as i64 - 1),
                 };
                 if !crate::write(&mut d, &f.id, value)
                     || !read(&d, version).get(&f.id).is_some_and(|v| v.same(value))
@@ -330,6 +353,9 @@ mod tests {
         // The later versions' extra blocks are among them.
         assert!(fields(41).iter().any(|f| f.id.contains("Sampler3")));
         assert!(fields(41).iter().any(|f| f.id.contains("TexPatternAnim3")));
+        assert!(fields(41)
+            .iter()
+            .any(|f| f.id == "raw:Sampler3.WrapU" && matches!(f.kind, RawKind::Choice(_))));
         assert!(!fields(22).iter().any(|f| f.id.contains("Sampler3")));
     }
 

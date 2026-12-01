@@ -554,6 +554,54 @@ fn sampled_texture_ids(ptcl: &effect_library::PtclFile) -> std::collections::Has
     used
 }
 
+/// Add the textures made from pictures in a chosen format, making the file's texture pool and
+/// its table when it has none yet.
+fn apply_new_textures(
+    file: &mut effect_library::NamcoEffectFile,
+    textures: &[crate::edits::NewTexture],
+) -> Result<()> {
+    let Some(ptcl) = file.ptcl_file.as_mut() else {
+        return Ok(());
+    };
+    for new in textures {
+        let info =
+            ptcl.texture_info
+                .get_or_insert_with(|| effect_library::ptcl_file::TextureInfo {
+                    descriptors: Vec::new(),
+                    binary_data: None,
+                    section_offset: 0,
+                    desc_table_magic: *b"GTNT",
+                });
+        let names: Vec<String> = info.descriptors.iter().map(|d| d.name.clone()).collect();
+        if names.contains(&new.texture_name) {
+            continue;
+        }
+        let png = std::fs::read(&new.png_path).with_context(|| {
+            format!(
+                "new texture '{}': cannot read {}",
+                new.texture_name, new.png_path
+            )
+        })?;
+        let pool = eff_textures::new_texture(
+            info.binary_data.as_deref(),
+            &names,
+            &new.texture_name,
+            &png,
+            new.format,
+        )
+        .with_context(|| format!("adding {} as '{}'", new.png_path, new.texture_name))?;
+        let taken: Vec<u64> = info.descriptors.iter().map(|d| d.id).collect();
+        let id = eff_textures::unused_descriptor_id(&taken, &new.texture_name);
+        info.descriptors
+            .push(effect_library::ptcl_file::TextureDescriptor {
+                id,
+                name: new.texture_name.clone(),
+            });
+        info.binary_data = Some(pool);
+    }
+    Ok(())
+}
+
 /// Grow the pool with the textures the user added.
 ///
 /// Runs BEFORE authored edits, because a texture swap resolves its target by NAME against the
@@ -1565,6 +1613,7 @@ fn rebuild_eff_bytes_filtered(
     //
     // Warnings go to stderr rather than a channel: the export UI reports the file it wrote, and
     // anything dropped here has already been surfaced by the live carrier build.
+    apply_new_textures(&mut namco, &eff.textures_new)?;
     apply_texture_additions(&mut namco, &eff.textures_added, &mut warnings)?;
     {
         let ptcl = namco

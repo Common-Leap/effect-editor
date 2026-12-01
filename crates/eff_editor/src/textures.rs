@@ -97,13 +97,49 @@ pub(crate) fn users(doc: &Document, id: u64) -> Vec<(PartRef, usize)> {
     out
 }
 
+/// Start a texture made from a picture.
+pub(crate) fn new_from_picture(app: &mut EditorApp) {
+    let Some(png) = app.host().pick_image() else {
+        return;
+    };
+    let Some(doc) = &app.doc else { return };
+    let taken: Vec<String> = doc
+        .view()
+        .ptcl
+        .bntx_textures
+        .iter()
+        .map(|t| t.tex_name.clone())
+        .collect();
+    let stem = png
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "texture".into());
+    let name = if taken.contains(&stem) {
+        eff_textures::unique_texture_name(&taken, &stem)
+    } else {
+        stem
+    };
+    app.dialog = Some(Dialog::NewTexture {
+        template: None,
+        name,
+        png: Some(png),
+        format: Default::default(),
+        error: None,
+    });
+}
+
 pub(crate) fn list(app: &mut EditorApp, ui: &mut egui::Ui) {
     let Some(doc) = &app.doc else { return };
     let query = app.outline_query.to_lowercase();
     let textures = doc.view().ptcl.bntx_textures.clone();
     if textures.is_empty() {
         ui.add_space(24.0);
-        eff_ui::empty_state(ui, icons::IMAGE, "No textures");
+        if eff_ui::EmptyState::new(icons::IMAGE, "No textures")
+            .action("Add a picture")
+            .show(ui)
+        {
+            new_from_picture(app);
+        }
         return;
     }
     let mut select = None;
@@ -330,9 +366,10 @@ pub(crate) fn inspector(app: &mut EditorApp, ui: &mut egui::Ui, name: &str) {
     if copy {
         let new_name = eff_textures::unique_texture_name(&taken, &name);
         app.dialog = Some(Dialog::NewTexture {
-            template: name.clone(),
+            template: Some(name.clone()),
             name: new_name,
             png: None,
+            format: Default::default(),
             error: None,
         });
     }

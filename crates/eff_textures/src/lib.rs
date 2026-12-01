@@ -742,6 +742,78 @@ pub fn add_texture_from_png(
     Ok((rebuild(pool, names, &slots, vec![built])?, report))
 }
 
+/// How a texture made from a picture is stored.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NewFormat {
+    /// Colour and opacity, compressed (BC7, sRGB): what most of the game's colour textures are.
+    #[default]
+    Colour,
+    /// Colour and opacity, uncompressed (8-bit RGBA, sRGB): exact, four times the size.
+    Exact,
+}
+
+impl NewFormat {
+    pub const ALL: [NewFormat; 2] = [NewFormat::Colour, NewFormat::Exact];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            NewFormat::Colour => "Compressed",
+            NewFormat::Exact => "Uncompressed",
+        }
+    }
+
+    fn image_format(self) -> ImageFormat {
+        match self {
+            NewFormat::Colour => ImageFormat::BC7RgbaUnormSrgb,
+            NewFormat::Exact => ImageFormat::Rgba8UnormSrgb,
+        }
+    }
+}
+
+/// A new texture named `new_name` from `png`, stored as `format`, added to `pool` (or making the
+/// pool, for a file that has none yet). Its size is the picture's; a compressed one is padded to
+/// whole 4x4 blocks by the encoder.
+pub fn new_texture(
+    pool: Option<&[u8]>,
+    names: &[String],
+    new_name: &str,
+    png: &[u8],
+    format: NewFormat,
+) -> Result<Vec<u8>> {
+    if names.iter().any(|n| n == new_name) {
+        bail!("this file already holds a texture called '{new_name}'");
+    }
+    let image = image::load_from_memory_with_format(png, image::ImageFormat::Png)
+        .context("reading the PNG")?
+        .to_rgba8();
+    if image.width() == 0 || image.height() == 0 {
+        bail!("the PNG is empty");
+    }
+    let encoded = SurfaceRgba8::from_image(&image)
+        .encode(
+            format.image_format(),
+            Quality::Normal,
+            Mipmaps::GeneratedAutomatic,
+        )
+        .map_err(|e| anyhow!("encoding the PNG: {e}"))?;
+    let built = Bntx::from_surface(encoded, new_name)
+        .map_err(|e| anyhow!("building a texture for '{new_name}': {e}"))?;
+    let mut bytes = Cursor::new(Vec::new());
+    built
+        .write(&mut bytes)
+        .with_context(|| format!("writing the texture '{new_name}'"))?;
+    let single = bytes.into_inner();
+    match pool {
+        None => Ok(single),
+        Some(pool) => {
+            let mut slots: Vec<Option<usize>> = (0..names.len()).map(Some).collect();
+            slots.push(None);
+            rebuild(pool, names, &slots, vec![single])
+        }
+    }
+}
+
 /// Drop texture `index` from the pool, returning the rebuilt pool.
 ///
 /// Says nothing about whether anything still samples it — the caller owns that check, because
